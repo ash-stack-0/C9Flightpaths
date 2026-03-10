@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FLIGHTPATHS — C9 Schwarzman Scholars</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root {
+  --bg: #060610;
+  --surf: #0a0a18;
+  --bord: #14142a;
+  --bord2: #1e1e38;
+  --acc: #c8f0ff;
+  --acc2: #7dd4fc;
+  --gold: #f0d060;
+  --txt: #d8d8ee;
+  --mut: #3a3a5a;
+  --mut2: #5a5a8a;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { height:100%; overflow:hidden; }
+body { font-family:'DM Mono',monospace; background:var(--bg); color:var(--txt); display:flex; flex-direction:column; }
+
+header {
+  height:56px; flex-shrink:0; z-index:200;
+  background:var(--surf); border-bottom:1px solid var(--bord2);
+  display:flex; align-items:center; padding:0 24px; gap:24px;
+}
+.logo { font-family:'Instrument Serif',serif; font-size:1.05rem; letter-spacing:.01em; white-space:nowrap; color:var(--txt); }
+.logo em { color:var(--gold); font-style:normal; }
+.hdivider { width:1px; height:22px; background:var(--bord2); flex-shrink:0; }
+.hstats { display:flex; gap:18px; }
+.hs { font-size:.58rem; color:var(--mut2); letter-spacing:.06em; }
+.hs b { color:var(--acc); font-weight:500; }
+.spacer { flex:1; }
+.hnotice { font-size:.55rem; color:var(--mut); letter-spacing:.05em; font-style:italic; }
+
+.layout { display:flex; flex:1; overflow:hidden; position:relative; }
+
+.sb { width:250px; flex-shrink:0; background:var(--surf); border-right:1px solid var(--bord2); display:flex; flex-direction:column; overflow:hidden; transition:width .2s ease; }
+.sb.off { width:0; }
+.sbinner { width:250px; display:flex; flex-direction:column; height:100%; overflow:hidden; }
+.sbhd { padding:14px 16px 10px; border-bottom:1px solid var(--bord); flex-shrink:0; }
+.sbhd h2 { font-family:'Instrument Serif',serif; font-size:.95rem; color:var(--gold); font-weight:400; letter-spacing:.02em; }
+.sbhd p { font-size:.54rem; color:var(--mut2); text-transform:uppercase; letter-spacing:.1em; margin-top:3px; }
+.sbsearch { padding:8px 12px; border-bottom:1px solid var(--bord); flex-shrink:0; }
+.sbsearch input { width:100%; background:transparent; border:none; border-bottom:1px solid var(--bord2); color:var(--txt); font-family:'DM Mono',monospace; font-size:.65rem; padding:5px 0; outline:none; letter-spacing:.04em; }
+.sbsearch input:focus { border-bottom-color:var(--acc2); }
+.sbsearch input::placeholder { color:var(--mut); }
+.plist { flex:1; overflow-y:auto; }
+.plist::-webkit-scrollbar { width:2px; }
+.plist::-webkit-scrollbar-thumb { background:var(--bord2); }
+.pi { display:flex; align-items:center; gap:9px; padding:8px 16px; cursor:pointer; border-left:2px solid transparent; transition:background .1s, border-color .1s, opacity .15s; user-select:none; }
+.pi:hover { background:rgba(200,240,255,.04); }
+.pi.on { background:rgba(240,208,96,.05); border-left-color:var(--gold); }
+.pi.dim { opacity:.18; }
+.pdot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.pname { flex:1; font-size:.68rem; letter-spacing:.03em; }
+.pct { font-size:.54rem; color:var(--mut2); }
+.sbft { border-top:1px solid var(--bord2); padding:12px 16px; display:grid; grid-template-columns:repeat(3,1fr); flex-shrink:0; gap:4px; }
+.mst { text-align:center; }
+.mst b { display:block; font-family:'Instrument Serif',serif; font-size:1.35rem; color:var(--acc); font-weight:400; line-height:1.1; }
+.mst small { font-size:.5rem; text-transform:uppercase; letter-spacing:.08em; color:var(--mut2); }
+
+.tog { position:absolute; left:250px; top:50%; transform:translateY(-50%); z-index:300; background:var(--surf); border:1px solid var(--bord2); border-left:none; color:var(--mut2); cursor:pointer; padding:14px 4px; font-size:.55rem; line-height:1; transition:color .15s, left .2s; writing-mode:vertical-rl; }
+.tog:hover { color:var(--acc); }
+.tog.c { left:0; border:1px solid var(--bord2); border-right:none; }
+
+.rsb { width:0; flex-shrink:0; background:var(--surf); border-left:1px solid var(--bord2); display:flex; flex-direction:column; overflow:hidden; transition:width .22s ease; }
+.rsb.open { width:300px; }
+.rsbinner { width:300px; display:flex; flex-direction:column; height:100%; overflow:hidden; }
+.rsbhd { padding:12px 16px 8px; border-bottom:1px solid var(--bord); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+.rsbhd h2 { font-family:'Instrument Serif',serif; font-size:.88rem; color:var(--gold); font-weight:400; }
+.rsbclose { background:none; border:none; color:var(--mut2); cursor:pointer; font-size:.8rem; padding:2px 6px; transition:color .15s; }
+.rsbclose:hover { color:var(--txt); }
+.rsbcontent { flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:18px; }
+.rsbcontent::-webkit-scrollbar { width:2px; }
+.rsbcontent::-webkit-scrollbar-thumb { background:var(--bord2); }
+
+.ins-block {}
+.ins-label { font-size:.5rem; text-transform:uppercase; letter-spacing:.12em; color:var(--mut2); margin-bottom:8px; }
+.ins-row { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--bord); }
+.ins-row:last-child { border:none; }
+.ins-rank { font-size:.5rem; color:var(--mut); width:14px; flex-shrink:0; }
+.ins-city { flex:1; }
+.ins-city-en { font-size:.65rem; color:var(--txt); }
+.ins-city-native { font-size:.55rem; color:var(--mut2); margin-top:1px; }
+.ins-bar-wrap { width:60px; flex-shrink:0; }
+.ins-bar { height:3px; background:var(--gold); border-radius:1px; }
+.ins-count { font-size:.6rem; color:var(--acc); width:22px; text-align:right; flex-shrink:0; }
+.ins-route { flex:1; font-size:.6rem; color:var(--txt); line-height:1.5; }
+.ins-scholars { font-size:.5rem; color:var(--mut2); margin-top:2px; }
+.ins-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.ins-card { background:rgba(255,255,255,.02); border:1px solid var(--bord2); padding:10px 12px; }
+.ins-card b { font-family:'Instrument Serif',serif; font-size:1.6rem; color:var(--acc); font-weight:400; display:block; line-height:1; }
+.ins-card small { font-size:.5rem; text-transform:uppercase; letter-spacing:.08em; color:var(--mut2); }
+.ins-divider { height:1px; background:var(--bord2); }
+
+.insights-btn { position:absolute; top:12px; right:12px; z-index:400; background:rgba(10,10,24,.9); border:1px solid var(--bord2); color:var(--mut2); font-family:'DM Mono',monospace; font-size:.55rem; padding:7px 13px; cursor:pointer; letter-spacing:.08em; text-transform:uppercase; transition:all .15s; backdrop-filter:blur(4px); }
+.insights-btn:hover, .insights-btn.on { border-color:var(--gold); color:var(--gold); }
+
+.mapwrap { flex:1; position:relative; overflow:hidden; }
+#map { width:100%; height:100%; }
+.leaflet-container { background:#060610 !important; }
+.leaflet-tile { filter:invert(1) hue-rotate(180deg) brightness(.65) saturate(.35) contrast(1.15); }
+.leaflet-control-zoom { border:1px solid var(--bord2) !important; }
+.leaflet-control-zoom a { background:var(--surf) !important; color:var(--mut2) !important; border-color:var(--bord2) !important; font-family:'DM Mono',monospace !important; font-size:.7rem !important; width:26px !important; height:26px !important; line-height:26px !important; }
+.leaflet-control-zoom a:hover { color:var(--acc) !important; }
+.leaflet-control-attribution { display:none !important; }
+.leaflet-tooltip { background:rgba(10,10,24,.95) !important; border:1px solid var(--bord2) !important; color:var(--txt) !important; font-family:'DM Mono',monospace !important; font-size:.62rem !important; border-radius:2px !important; padding:7px 11px !important; box-shadow:0 8px 32px rgba(0,0,0,.7) !important; pointer-events:none !important; }
+.leaflet-tooltip::before { display:none !important; }
+
+.city-lbl { font-family:'DM Mono',monospace; pointer-events:none; white-space:nowrap; text-align:center; transform:translateX(-50%); position:absolute; top:0; left:0; }
+.city-lbl .en { font-size:9px; color:rgba(216,216,238,.75); letter-spacing:.04em; display:block; }
+.city-lbl .native { font-size:8px; color:rgba(125,212,252,.55); letter-spacing:.02em; display:block; margin-top:1px; }
+.city-lbl.highlight .en { color:rgba(240,208,96,.95); font-size:10px; }
+.city-lbl.highlight .native { color:rgba(240,208,96,.65); }
+
+.map-corner { position:absolute; bottom:14px; right:14px; z-index:400; background:rgba(10,10,24,.88); border:1px solid var(--bord2); padding:10px 14px; font-size:.56rem; color:var(--mut2); line-height:2; backdrop-filter:blur(4px); }
+.map-corner b { color:var(--txt); }
+
+.resetbtn { display:none; position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:400; background:rgba(10,10,24,.9); border:1px solid var(--bord2); color:var(--mut2); font-family:'DM Mono',monospace; font-size:.56rem; padding:6px 13px; cursor:pointer; letter-spacing:.08em; text-transform:uppercase; transition:all .15s; backdrop-filter:blur(4px); white-space:nowrap; }
+.resetbtn:hover { border-color:var(--acc2); color:var(--acc2); }
+.resetbtn.on { display:block; }
+
+.progbar { position:absolute; bottom:0; left:0; right:0; height:2px; z-index:400; background:var(--bord); overflow:hidden; display:none; }
+.progbar.on { display:block; }
+.progfill { height:100%; background:var(--gold); width:0%; transition:width .1s linear; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">FLIGHTPATHS <em>·</em> C9 Schwarzman Scholars' Winter Break</div>
+  <div class="hdivider"></div>
+  <div class="hstats">
+    <div class="hs"><b>41</b> scholars</div>
+    <div class="hs"><b>326</b> legs</div>
+    <div class="hs"><b>132</b> cities</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="hnotice">All routes depart &amp; return to Beijing</div>
+</header>
+
+<div class="layout">
+  <div class="sb" id="sb">
+    <div class="sbinner">
+      <div class="sbhd">
+        <h2>Scholars</h2>
+        <p>Click to animate · click again to replay</p>
+      </div>
+      <div class="sbsearch">
+        <input id="srch" placeholder="Search name…" oninput="buildList()"/>
+      </div>
+      <div class="plist" id="pl"></div>
+      <div class="sbft">
+        <div class="mst"><b>41</b><small>scholars</small></div>
+        <div class="mst"><b>326</b><small>flights</small></div>
+        <div class="mst"><b>132</b><small>cities</small></div>
+      </div>
+    </div>
+  </div>
+
+  <button class="tog" id="tog" onclick="togSB()">◀</button>
+
+  <div class="mapwrap">
+    <div id="map"></div>
+    <button class="insights-btn" id="ins-btn" onclick="togInsights()">✦ Insights</button>
+    <button class="resetbtn" id="rbtn" onclick="reset()">✕ Show All</button>
+    <div class="map-corner" id="corner">
+      <b>C9 Schwarzman Scholars</b><br>
+      Winter Break 2024/25<br>
+      Click a scholar to animate their route
+    </div>
+    <div class="progbar" id="progbar"><div class="progfill" id="progfill"></div></div>
+  </div>
+
+  <div class="rsb" id="rsb">
+    <div class="rsbinner">
+      <div class="rsbhd">
+        <h2>✦ Insights</h2>
+        <button class="rsbclose" onclick="togInsights()">✕</button>
+      </div>
+      <div class="rsbcontent" id="rsbcontent"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const TRIPS=[{"p": "Felipe", "f": "Beijing", "t": "Washington DC", "fc": [39.9042, 116.4074], "tc": [38.9072, -77.0369], "c": "#e8ff5a"}, {"p": "Felipe", "f": "Washington DC", "t": "Paris", "fc": [38.9072, -77.0369], "tc": [48.8566, 2.3522], "c": "#e8ff5a"}, {"p": "Felipe", "f": "Paris", "t": "Beijing", "fc": [48.8566, 2.3522], "tc": [39.9042, 116.4074], "c": "#e8ff5a"}, {"p": "Jordana", "f": "Beijing", "t": "New York", "fc": [39.9042, 116.4074], "tc": [40.7128, -74.006], "c": "#5affe8"}, {"p": "Jordana", "f": "New York", "t": "Hanoi", "fc": [40.7128, -74.006], "tc": [21.0285, 105.8542], "c": "#5affe8"}, {"p": "Jordana", "f": "Hanoi", "t": "Ninh Binh", "fc": [21.0285, 105.8542], "tc": [20.2506, 105.9745], "c": "#5affe8"}, {"p": "Jordana", "f": "Ninh Binh", "t": "Halong Bay", "fc": [20.2506, 105.9745], "tc": [20.9101, 107.1839], "c": "#5affe8"}, {"p": "Jordana", "f": "Halong Bay", "t": "Seoul", "fc": [20.9101, 107.1839], "tc": [37.5665, 126.978], "c": "#5affe8"}, {"p": "Jordana", "f": "Seoul", "t": "Tokyo", "fc": [37.5665, 126.978], "tc": [35.6762, 139.6503], "c": "#5affe8"}, {"p": "Jordana", "f": "Tokyo", "t": "Beijing", "fc": [35.6762, 139.6503], "tc": [39.9042, 116.4074], "c": "#5affe8"}, {"p": "Jennelle", "f": "Beijing", "t": "Harbin", "fc": [39.9042, 116.4074], "tc": [45.8038, 126.5349], "c": "#ff5a7a"}, {"p": "Jennelle", "f": "Harbin", "t": "Hainan", "fc": [45.8038, 126.5349], "tc": [19.5617, 109.9388], "c": "#ff5a7a"}, {"p": "Jennelle", "f": "Hainan", "t": "Beijing", "fc": [19.5617, 109.9388], "tc": [39.9042, 116.4074], "c": "#ff5a7a"}, {"p": "Sejal", "f": "Beijing", "t": "Seattle", "fc": [39.9042, 116.4074], "tc": [47.6062, -122.3321], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Seattle", "t": "New York", "fc": [47.6062, -122.3321], "tc": [40.7128, -74.006], "c": "#ff9f5a"}, {"p": "Sejal", "f": "New York", "t": "Durham", "fc": [40.7128, -74.006], "tc": [35.994, -78.8986], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Durham", "t": "Hanoi", "fc": [35.994, -78.8986], "tc": [21.0285, 105.8542], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Hanoi", "t": "Hoi An", "fc": [21.0285, 105.8542], "tc": [15.8801, 108.338], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Hoi An", "t": "Da Nang", "fc": [15.8801, 108.338], "tc": [16.0544, 108.2022], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Da Nang", "t": "Ho Chi Minh", "fc": [16.0544, 108.2022], "tc": [10.8231, 106.6297], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Ho Chi Minh", "t": "Phnom Penh", "fc": [10.8231, 106.6297], "tc": [11.5564, 104.9282], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Phnom Penh", "t": "Siem Reap", "fc": [11.5564, 104.9282], "tc": [13.3671, 103.8448], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Siem Reap", "t": "Luang Prabang", "fc": [13.3671, 103.8448], "tc": [19.8845, 102.1348], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Luang Prabang", "t": "Vientiane", "fc": [19.8845, 102.1348], "tc": [17.9757, 102.6331], "c": "#ff9f5a"}, {"p": "Sejal", "f": "Vientiane", "t": "Beijing", "fc": [17.9757, 102.6331], "tc": [39.9042, 116.4074], "c": "#ff9f5a"}, {"p": "Woojin", "f": "Beijing", "t": "Chengdu", "fc": [39.9042, 116.4074], "tc": [30.5728, 104.0668], "c": "#b05aff"}, {"p": "Woojin", "f": "Chengdu", "t": "Chongqing", "fc": [30.5728, 104.0668], "tc": [29.4316, 106.9123], "c": "#b05aff"}, {"p": "Woojin", "f": "Chongqing", "t": "Riyadh", "fc": [29.4316, 106.9123], "tc": [24.7136, 46.6753], "c": "#b05aff"}, {"p": "Woojin", "f": "Riyadh", "t": "Dubai", "fc": [24.7136, 46.6753], "tc": [25.2048, 55.2708], "c": "#b05aff"}, {"p": "Woojin", "f": "Dubai", "t": "New York", "fc": [25.2048, 55.2708], "tc": [40.7128, -74.006], "c": "#b05aff"}, {"p": "Woojin", "f": "New York", "t": "San Francisco", "fc": [40.7128, -74.006], "tc": [37.7749, -122.4194], "c": "#b05aff"}, {"p": "Woojin", "f": "San Francisco", "t": "Vancouver", "fc": [37.7749, -122.4194], "tc": [49.2827, -123.1207], "c": "#b05aff"}, {"p": "Woojin", "f": "Vancouver", "t": "Seoul", "fc": [49.2827, -123.1207], "tc": [37.5665, 126.978], "c": "#b05aff"}, {"p": "Woojin", "f": "Seoul", "t": "Tokyo", "fc": [37.5665, 126.978], "tc": [35.6762, 139.6503], "c": "#b05aff"}, {"p": "Woojin", "f": "Tokyo", "t": "Hong Kong", "fc": [35.6762, 139.6503], "tc": [22.3193, 114.1694], "c": "#b05aff"}, {"p": "Woojin", "f": "Hong Kong", "t": "Beijing", "fc": [22.3193, 114.1694], "tc": [39.9042, 116.4074], "c": "#b05aff"}, {"p": "Uri", "f": "Beijing", "t": "Hong Kong", "fc": [39.9042, 116.4074], "tc": [22.3193, 114.1694], "c": "#5a8fff"}, {"p": "Uri", "f": "Hong Kong", "t": "Chiang Mai", "fc": [22.3193, 114.1694], "tc": [18.7883, 98.9853], "c": "#5a8fff"}, {"p": "Uri", "f": "Chiang Mai", "t": "Bangkok", "fc": [18.7883, 98.9853], "tc": [13.7563, 100.5018], "c": "#5a8fff"}, {"p": "Uri", "f": "Bangkok", "t": "Koh Tao", "fc": [13.7563, 100.5018], "tc": [10.0956, 99.8399], "c": "#5a8fff"}, {"p": "Uri", "f": "Koh Tao", "t": "Hanoi", "fc": [10.0956, 99.8399], "tc": [21.0285, 105.8542], "c": "#5a8fff"}, {"p": "Uri", "f": "Hanoi", "t": "Hoi An", "fc": [21.0285, 105.8542], "tc": [15.8801, 108.338], "c": "#5a8fff"}, {"p": "Uri", "f": "Hoi An", "t": "Krabi", "fc": [15.8801, 108.338], "tc": [8.0863, 98.9063], "c": "#5a8fff"}, {"p": "Uri", "f": "Krabi", "t": "Ho Chi Minh", "fc": [8.0863, 98.9063], "tc": [10.8231, 106.6297], "c": "#5a8fff"}, {"p": "Uri", "f": "Ho Chi Minh", "t": "Shanghai", "fc": [10.8231, 106.6297], "tc": [31.2304, 121.4737], "c": "#5a8fff"}, {"p": "Uri", "f": "Shanghai", "t": "Beijing", "fc": [31.2304, 121.4737], "tc": [39.9042, 116.4074], "c": "#5a8fff"}, {"p": "Vishwaa", "f": "Beijing", "t": "New Delhi", "fc": [39.9042, 116.4074], "tc": [28.6139, 77.209], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "New Delhi", "t": "Patiala", "fc": [28.6139, 77.209], "tc": [30.3398, 76.3869], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Patiala", "t": "Vrindavan", "fc": [30.3398, 76.3869], "tc": [27.5794, 77.6964], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Vrindavan", "t": "Mathura", "fc": [27.5794, 77.6964], "tc": [27.4924, 77.6737], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Mathura", "t": "Agra", "fc": [27.4924, 77.6737], "tc": [27.1767, 78.0081], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Agra", "t": "Hanoi", "fc": [27.1767, 78.0081], "tc": [21.0285, 105.8542], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Hanoi", "t": "Da Nang", "fc": [21.0285, 105.8542], "tc": [16.0544, 108.2022], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Da Nang", "t": "Hoi An", "fc": [16.0544, 108.2022], "tc": [15.8801, 108.338], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Hoi An", "t": "Bangkok", "fc": [15.8801, 108.338], "tc": [13.7563, 100.5018], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Bangkok", "t": "Luang Prabang", "fc": [13.7563, 100.5018], "tc": [19.8845, 102.1348], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Luang Prabang", "t": "Vientiane", "fc": [19.8845, 102.1348], "tc": [17.9757, 102.6331], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Vientiane", "t": "Vang Vieng", "fc": [17.9757, 102.6331], "tc": [18.92, 102.4503], "c": "#ff5ae8"}, {"p": "Vishwaa", "f": "Vang Vieng", "t": "Beijing", "fc": [18.92, 102.4503], "tc": [39.9042, 116.4074], "c": "#ff5ae8"}, {"p": "Addie", "f": "Beijing", "t": "Abu Dhabi", "fc": [39.9042, 116.4074], "tc": [24.4539, 54.3773], "c": "#5affb0"}, {"p": "Addie", "f": "Abu Dhabi", "t": "Austin", "fc": [24.4539, 54.3773], "tc": [30.2672, -97.7431], "c": "#5affb0"}, {"p": "Addie", "f": "Austin", "t": "Beijing", "fc": [30.2672, -97.7431], "tc": [39.9042, 116.4074], "c": "#5affb0"}, {"p": "Lydia", "f": "Beijing", "t": "Dubai", "fc": [39.9042, 116.4074], "tc": [25.2048, 55.2708], "c": "#ffde5a"}, {"p": "Lydia", "f": "Dubai", "t": "Abu Dhabi", "fc": [25.2048, 55.2708], "tc": [24.4539, 54.3773], "c": "#ffde5a"}, {"p": "Lydia", "f": "Abu Dhabi", "t": "New Delhi", "fc": [24.4539, 54.3773], "tc": [28.6139, 77.209], "c": "#ffde5a"}, {"p": "Lydia", "f": "New Delhi", "t": "Mumbai", "fc": [28.6139, 77.209], "tc": [19.076, 72.8777], "c": "#ffde5a"}, {"p": "Lydia", "f": "Mumbai", "t": "Singapore", "fc": [19.076, 72.8777], "tc": [1.3521, 103.8198], "c": "#ffde5a"}, {"p": "Lydia", "f": "Singapore", "t": "Kuala Lumpur", "fc": [1.3521, 103.8198], "tc": [3.139, 101.6869], "c": "#ffde5a"}, {"p": "Lydia", "f": "Kuala Lumpur", "t": "Phuket", "fc": [3.139, 101.6869], "tc": [7.8804, 98.3923], "c": "#ffde5a"}, {"p": "Lydia", "f": "Phuket", "t": "Beijing", "fc": [7.8804, 98.3923], "tc": [39.9042, 116.4074], "c": "#ffde5a"}, {"p": "Francois", "f": "Beijing", "t": "Pingyao", "fc": [39.9042, 116.4074], "tc": [37.1895, 112.1761], "c": "#a0ff5a"}, {"p": "Francois", "f": "Pingyao", "t": "Harbin", "fc": [37.1895, 112.1761], "tc": [45.8038, 126.5349], "c": "#a0ff5a"}, {"p": "Francois", "f": "Harbin", "t": "Kunming", "fc": [45.8038, 126.5349], "tc": [24.8801, 102.8329], "c": "#a0ff5a"}, {"p": "Francois", "f": "Kunming", "t": "Dali", "fc": [24.8801, 102.8329], "tc": [25.6065, 100.2676], "c": "#a0ff5a"}, {"p": "Francois", "f": "Dali", "t": "Lijiang", "fc": [25.6065, 100.2676], "tc": [26.8721, 100.2299], "c": "#a0ff5a"}, {"p": "Francois", "f": "Lijiang", "t": "Shangri-La", "fc": [26.8721, 100.2299], "tc": [27.8257, 99.7128], "c": "#a0ff5a"}, {"p": "Francois", "f": "Shangri-La", "t": "Nanjing", "fc": [27.8257, 99.7128], "tc": [32.0603, 118.7969], "c": "#a0ff5a"}, {"p": "Francois", "f": "Nanjing", "t": "Shanghai", "fc": [32.0603, 118.7969], "tc": [31.2304, 121.4737], "c": "#a0ff5a"}, {"p": "Francois", "f": "Shanghai", "t": "Seoul", "fc": [31.2304, 121.4737], "tc": [37.5665, 126.978], "c": "#a0ff5a"}, {"p": "Francois", "f": "Seoul", "t": "Busan", "fc": [37.5665, 126.978], "tc": [35.1796, 129.0756], "c": "#a0ff5a"}, {"p": "Francois", "f": "Busan", "t": "Tokyo", "fc": [35.1796, 129.0756], "tc": [35.6762, 139.6503], "c": "#a0ff5a"}, {"p": "Francois", "f": "Tokyo", "t": "Hiroshima", "fc": [35.6762, 139.6503], "tc": [34.3853, 132.4553], "c": "#a0ff5a"}, {"p": "Francois", "f": "Hiroshima", "t": "Osaka", "fc": [34.3853, 132.4553], "tc": [34.6937, 135.5023], "c": "#a0ff5a"}, {"p": "Francois", "f": "Osaka", "t": "Kyoto", "fc": [34.6937, 135.5023], "tc": [35.0116, 135.7681], "c": "#a0ff5a"}, {"p": "Francois", "f": "Kyoto", "t": "Nagano", "fc": [35.0116, 135.7681], "tc": [36.6513, 138.181], "c": "#a0ff5a"}, {"p": "Francois", "f": "Nagano", "t": "Beijing", "fc": [36.6513, 138.181], "tc": [39.9042, 116.4074], "c": "#a0ff5a"}, {"p": "Jenna", "f": "Beijing", "t": "Seattle", "fc": [39.9042, 116.4074], "tc": [47.6062, -122.3321], "c": "#ff8c5a"}, {"p": "Jenna", "f": "Seattle", "t": "New York", "fc": [47.6062, -122.3321], "tc": [40.7128, -74.006], "c": "#ff8c5a"}, {"p": "Jenna", "f": "New York", "t": "Jiangyin", "fc": [40.7128, -74.006], "tc": [31.9178, 120.2841], "c": "#ff8c5a"}, {"p": "Jenna", "f": "Jiangyin", "t": "Wuxi", "fc": [31.9178, 120.2841], "tc": [31.5684, 120.2888], "c": "#ff8c5a"}, {"p": "Jenna", "f": "Wuxi", "t": "Shanghai", "fc": [31.5684, 120.2888], "tc": [31.2304, 121.4737], "c": "#ff8c5a"}, {"p": "Jenna", "f": "Shanghai", "t": "Bangkok", "fc": [31.2304, 121.4737], "tc": [13.7563, 100.5018], "c": "#ff8c5a"}, {"p": "Jenna", "f": "Bangkok", "t": "Krabi", "fc": [13.7563, 100.5018], "tc": [8.0863, 98.9063], "c": "#ff8c5a"}, {"p": "Jenna", "f": "Krabi", "t": "Chiang Mai", "fc": [8.0863, 98.9063], "tc": [18.7883, 98.9853], "c": "#ff8c5a"}, {"p": "Jenna", "f": "Chiang Mai", "t": "Beijing", "fc": [18.7883, 98.9853], "tc": [39.9042, 116.4074], "c": "#ff8c5a"}, {"p": "Justin", "f": "Beijing", "t": "Macau", "fc": [39.9042, 116.4074], "tc": [22.1987, 113.5439], "c": "#5affd4"}, {"p": "Justin", "f": "Macau", "t": "Seoul", "fc": [22.1987, 113.5439], "tc": [37.5665, 126.978], "c": "#5affd4"}, {"p": "Justin", "f": "Seoul", "t": "Tokyo", "fc": [37.5665, 126.978], "tc": [35.6762, 139.6503], "c": "#5affd4"}, {"p": "Justin", "f": "Tokyo", "t": "Beijing", "fc": [35.6762, 139.6503], "tc": [39.9042, 116.4074], "c": "#5affd4"}, {"p": "Cici", "f": "Beijing", "t": "Chengdu", "fc": [39.9042, 116.4074], "tc": [30.5728, 104.0668], "c": "#e85aff"}, {"p": "Cici", "f": "Chengdu", "t": "Chongqing", "fc": [30.5728, 104.0668], "tc": [29.4316, 106.9123], "c": "#e85aff"}, {"p": "Cici", "f": "Chongqing", "t": "Riyadh", "fc": [29.4316, 106.9123], "tc": [24.7136, 46.6753], "c": "#e85aff"}, {"p": "Cici", "f": "Riyadh", "t": "Dubai", "fc": [24.7136, 46.6753], "tc": [25.2048, 55.2708], "c": "#e85aff"}, {"p": "Cici", "f": "Dubai", "t": "Kuala Lumpur", "fc": [25.2048, 55.2708], "tc": [3.139, 101.6869], "c": "#e85aff"}, {"p": "Cici", "f": "Kuala Lumpur", "t": "Jakarta", "fc": [3.139, 101.6869], "tc": [-6.2088, 106.8456], "c": "#e85aff"}, {"p": "Cici", "f": "Jakarta", "t": "Shanghai", "fc": [-6.2088, 106.8456], "tc": [31.2304, 121.4737], "c": "#e85aff"}, {"p": "Cici", "f": "Shanghai", "t": "Hoi An", "fc": [31.2304, 121.4737], "tc": [15.8801, 108.338], "c": "#e85aff"}, {"p": "Cici", "f": "Hoi An", "t": "Luang Prabang", "fc": [15.8801, 108.338], "tc": [19.8845, 102.1348], "c": "#e85aff"}, {"p": "Cici", "f": "Luang Prabang", "t": "Vang Vieng", "fc": [19.8845, 102.1348], "tc": [18.92, 102.4503], "c": "#e85aff"}, {"p": "Cici", "f": "Vang Vieng", "t": "Vientiane", "fc": [18.92, 102.4503], "tc": [17.9757, 102.6331], "c": "#e85aff"}, {"p": "Cici", "f": "Vientiane", "t": "Nagano", "fc": [17.9757, 102.6331], "tc": [36.6513, 138.181], "c": "#e85aff"}, {"p": "Cici", "f": "Nagano", "t": "Beijing", "fc": [36.6513, 138.181], "tc": [39.9042, 116.4074], "c": "#e85aff"}, {"p": "Maria", "f": "Beijing", "t": "Abu Dhabi", "fc": [39.9042, 116.4074], "tc": [24.4539, 54.3773], "c": "#5ab0ff"}, {"p": "Maria", "f": "Abu Dhabi", "t": "Geneva", "fc": [24.4539, 54.3773], "tc": [46.2044, 6.1432], "c": "#5ab0ff"}, {"p": "Maria", "f": "Geneva", "t": "Lisbon", "fc": [46.2044, 6.1432], "tc": [38.7223, -9.1393], "c": "#5ab0ff"}, {"p": "Maria", "f": "Lisbon", "t": "New York", "fc": [38.7223, -9.1393], "tc": [40.7128, -74.006], "c": "#5ab0ff"}, {"p": "Maria", "f": "New York", "t": "Miami", "fc": [40.7128, -74.006], "tc": [25.7617, -80.1918], "c": "#5ab0ff"}, {"p": "Maria", "f": "Miami", "t": "Lima", "fc": [25.7617, -80.1918], "tc": [-12.0464, -77.0428], "c": "#5ab0ff"}, {"p": "Maria", "f": "Lima", "t": "Hong Kong", "fc": [-12.0464, -77.0428], "tc": [22.3193, 114.1694], "c": "#5ab0ff"}, {"p": "Maria", "f": "Hong Kong", "t": "Shenzhen", "fc": [22.3193, 114.1694], "tc": [22.5431, 114.0579], "c": "#5ab0ff"}, {"p": "Maria", "f": "Shenzhen", "t": "Beijing", "fc": [22.5431, 114.0579], "tc": [39.9042, 116.4074], "c": "#5ab0ff"}, {"p": "Alex", "f": "Beijing", "t": "Kuala Lumpur", "fc": [39.9042, 116.4074], "tc": [3.139, 101.6869], "c": "#ffb05a"}, {"p": "Alex", "f": "Kuala Lumpur", "t": "Bali", "fc": [3.139, 101.6869], "tc": [-8.3405, 115.092], "c": "#ffb05a"}, {"p": "Alex", "f": "Bali", "t": "Raja Ampat", "fc": [-8.3405, 115.092], "tc": [-0.5866, 130.1018], "c": "#ffb05a"}, {"p": "Alex", "f": "Raja Ampat", "t": "Jakarta", "fc": [-0.5866, 130.1018], "tc": [-6.2088, 106.8456], "c": "#ffb05a"}, {"p": "Alex", "f": "Jakarta", "t": "Singapore", "fc": [-6.2088, 106.8456], "tc": [1.3521, 103.8198], "c": "#ffb05a"}, {"p": "Alex", "f": "Singapore", "t": "Bandar Seri Begawan", "fc": [1.3521, 103.8198], "tc": [4.9031, 114.9398], "c": "#ffb05a"}, {"p": "Alex", "f": "Bandar Seri Begawan", "t": "Luang Prabang", "fc": [4.9031, 114.9398], "tc": [19.8845, 102.1348], "c": "#ffb05a"}, {"p": "Alex", "f": "Luang Prabang", "t": "Vang Vieng", "fc": [19.8845, 102.1348], "tc": [18.92, 102.4503], "c": "#ffb05a"}, {"p": "Alex", "f": "Vang Vieng", "t": "Vientiane", "fc": [18.92, 102.4503], "tc": [17.9757, 102.6331], "c": "#ffb05a"}, {"p": "Alex", "f": "Vientiane", "t": "Beijing", "fc": [17.9757, 102.6331], "tc": [39.9042, 116.4074], "c": "#ffb05a"}, {"p": "Jessica", "f": "Beijing", "t": "Hanoi", "fc": [39.9042, 116.4074], "tc": [21.0285, 105.8542], "c": "#5affff"}, {"p": "Jessica", "f": "Hanoi", "t": "Ninh Binh", "fc": [21.0285, 105.8542], "tc": [20.2506, 105.9745], "c": "#5affff"}, {"p": "Jessica", "f": "Ninh Binh", "t": "Da Nang", "fc": [20.2506, 105.9745], "tc": [16.0544, 108.2022], "c": "#5affff"}, {"p": "Jessica", "f": "Da Nang", "t": "Hoi An", "fc": [16.0544, 108.2022], "tc": [15.8801, 108.338], "c": "#5affff"}, {"p": "Jessica", "f": "Hoi An", "t": "Khao Sok", "fc": [15.8801, 108.338], "tc": [8.9161, 98.5295], "c": "#5affff"}, {"p": "Jessica", "f": "Khao Sok", "t": "Phuket", "fc": [8.9161, 98.5295], "tc": [7.8804, 98.3923], "c": "#5affff"}, {"p": "Jessica", "f": "Phuket", "t": "Singapore", "fc": [7.8804, 98.3923], "tc": [1.3521, 103.8198], "c": "#5affff"}, {"p": "Jessica", "f": "Singapore", "t": "Chennai", "fc": [1.3521, 103.8198], "tc": [13.0827, 80.2707], "c": "#5affff"}, {"p": "Jessica", "f": "Chennai", "t": "Kerala", "fc": [13.0827, 80.2707], "tc": [10.8505, 76.2711], "c": "#5affff"}, {"p": "Jessica", "f": "Kerala", "t": "New Delhi", "fc": [10.8505, 76.2711], "tc": [28.6139, 77.209], "c": "#5affff"}, {"p": "Jessica", "f": "New Delhi", "t": "Beijing", "fc": [28.6139, 77.209], "tc": [39.9042, 116.4074], "c": "#5affff"}, {"p": "Thomas", "f": "Beijing", "t": "Luang Prabang", "fc": [39.9042, 116.4074], "tc": [19.8845, 102.1348], "c": "#ff5ab0"}, {"p": "Thomas", "f": "Luang Prabang", "t": "Vientiane", "fc": [19.8845, 102.1348], "tc": [17.9757, 102.6331], "c": "#ff5ab0"}, {"p": "Thomas", "f": "Vientiane", "t": "Chiang Mai", "fc": [17.9757, 102.6331], "tc": [18.7883, 98.9853], "c": "#ff5ab0"}, {"p": "Thomas", "f": "Chiang Mai", "t": "Yubeng", "fc": [18.7883, 98.9853], "tc": [28.4167, 98.6833], "c": "#ff5ab0"}, {"p": "Thomas", "f": "Yubeng", "t": "Kunming", "fc": [28.4167, 98.6833], "tc": [24.8801, 102.8329], "c": "#ff5ab0"}, {"p": "Thomas", "f": "Kunming", "t": "Bali", "fc": [24.8801, 102.8329], "tc": [-8.3405, 115.092], "c": "#ff5ab0"}, {"p": "Thomas", "f": "Bali", "t": "Beijing", "fc": [-8.3405, 115.092], "tc": [39.9042, 116.4074], "c": "#ff5ab0"}, {"p": "Amina", "f": "Beijing", "t": "Shenzhen", "fc": [39.9042, 116.4074], "tc": [22.5431, 114.0579], "c": "#c8ff5a"}, {"p": "Amina", "f": "Shenzhen", "t": "Hong Kong", "fc": [22.5431, 114.0579], "tc": [22.3193, 114.1694], "c": "#c8ff5a"}, {"p": "Amina", "f": "Hong Kong", "t": "Mumbai", "fc": [22.3193, 114.1694], "tc": [19.076, 72.8777], "c": "#c8ff5a"}, {"p": "Amina", "f": "Mumbai", "t": "Goa", "fc": [19.076, 72.8777], "tc": [15.2993, 74.124], "c": "#c8ff5a"}, {"p": "Amina", "f": "Goa", "t": "Jaipur", "fc": [15.2993, 74.124], "tc": [26.9124, 75.7873], "c": "#c8ff5a"}, {"p": "Amina", "f": "Jaipur", "t": "New Delhi", "fc": [26.9124, 75.7873], "tc": [28.6139, 77.209], "c": "#c8ff5a"}, {"p": "Amina", "f": "New Delhi", "t": "Charlotte", "fc": [28.6139, 77.209], "tc": [35.2271, -80.8431], "c": "#c8ff5a"}, {"p": "Amina", "f": "Charlotte", "t": "New York", "fc": [35.2271, -80.8431], "tc": [40.7128, -74.006], "c": "#c8ff5a"}, {"p": "Amina", "f": "New York", "t": "Los Angeles", "fc": [40.7128, -74.006], "tc": [34.0522, -118.2437], "c": "#c8ff5a"}, {"p": "Amina", "f": "Los Angeles", "t": "Tokyo", "fc": [34.0522, -118.2437], "tc": [35.6762, 139.6503], "c": "#c8ff5a"}, {"p": "Amina", "f": "Tokyo", "t": "Nagano", "fc": [35.6762, 139.6503], "tc": [36.6513, 138.181], "c": "#c8ff5a"}, {"p": "Amina", "f": "Nagano", "t": "Beijing", "fc": [36.6513, 138.181], "tc": [39.9042, 116.4074], "c": "#c8ff5a"}, {"p": "Ruqaiyah", "f": "Beijing", "t": "Colombo", "fc": [39.9042, 116.4074], "tc": [6.9271, 79.8612], "c": "#5a5aff"}, {"p": "Ruqaiyah", "f": "Colombo", "t": "Mirissa", "fc": [6.9271, 79.8612], "tc": [5.9483, 80.4716], "c": "#5a5aff"}, {"p": "Ruqaiyah", "f": "Mirissa", "t": "Ella", "fc": [5.9483, 80.4716], "tc": [6.8667, 81.0467], "c": "#5a5aff"}, {"p": "Ruqaiyah", "f": "Ella", "t": "Galle", "fc": [6.8667, 81.0467], "tc": [6.0535, 80.221], "c": "#5a5aff"}, {"p": "Ruqaiyah", "f": "Galle", "t": "Beijing", "fc": [6.0535, 80.221], "tc": [39.9042, 116.4074], "c": "#5a5aff"}, {"p": "Lucy", "f": "Beijing", "t": "Shanghai", "fc": [39.9042, 116.4074], "tc": [31.2304, 121.4737], "c": "#ff6e5a"}, {"p": "Lucy", "f": "Shanghai", "t": "Shenzhen", "fc": [31.2304, 121.4737], "tc": [22.5431, 114.0579], "c": "#ff6e5a"}, {"p": "Lucy", "f": "Shenzhen", "t": "Beijing", "fc": [22.5431, 114.0579], "tc": [39.9042, 116.4074], "c": "#ff6e5a"}, {"p": "RC", "f": "Beijing", "t": "Jinan", "fc": [39.9042, 116.4074], "tc": [36.6512, 117.1201], "c": "#5affa0"}, {"p": "RC", "f": "Jinan", "t": "Beijing", "fc": [36.6512, 117.1201], "tc": [39.9042, 116.4074], "c": "#5affa0"}, {"p": "Yutong", "f": "Beijing", "t": "Barcelona", "fc": [39.9042, 116.4074], "tc": [41.3851, 2.1734], "c": "#ffd45a"}, {"p": "Yutong", "f": "Barcelona", "t": "Madrid", "fc": [41.3851, 2.1734], "tc": [40.4168, -3.7038], "c": "#ffd45a"}, {"p": "Yutong", "f": "Madrid", "t": "Shanghai", "fc": [40.4168, -3.7038], "tc": [31.2304, 121.4737], "c": "#ffd45a"}, {"p": "Yutong", "f": "Shanghai", "t": "Nanchang", "fc": [31.2304, 121.4737], "tc": [28.682, 115.8579], "c": "#ffd45a"}, {"p": "Yutong", "f": "Nanchang", "t": "Beijing", "fc": [28.682, 115.8579], "tc": [39.9042, 116.4074], "c": "#ffd45a"}, {"p": "Percy", "f": "Beijing", "t": "Nanjing", "fc": [39.9042, 116.4074], "tc": [32.0603, 118.7969], "c": "#8c5aff"}, {"p": "Percy", "f": "Nanjing", "t": "Shenzhen", "fc": [32.0603, 118.7969], "tc": [22.5431, 114.0579], "c": "#8c5aff"}, {"p": "Percy", "f": "Shenzhen", "t": "Hong Kong", "fc": [22.5431, 114.0579], "tc": [22.3193, 114.1694], "c": "#8c5aff"}, {"p": "Percy", "f": "Hong Kong", "t": "Macau", "fc": [22.3193, 114.1694], "tc": [22.1987, 113.5439], "c": "#8c5aff"}, {"p": "Percy", "f": "Macau", "t": "Beijing", "fc": [22.1987, 113.5439], "tc": [39.9042, 116.4074], "c": "#8c5aff"}, {"p": "Victor", "f": "Beijing", "t": "Chengdu", "fc": [39.9042, 116.4074], "tc": [30.5728, 104.0668], "c": "#5affbe"}, {"p": "Victor", "f": "Chengdu", "t": "Zhengzhou", "fc": [30.5728, 104.0668], "tc": [34.7466, 113.6254], "c": "#5affbe"}, {"p": "Victor", "f": "Zhengzhou", "t": "Beijing", "fc": [34.7466, 113.6254], "tc": [39.9042, 116.4074], "c": "#5affbe"}, {"p": "Marshall", "f": "Beijing", "t": "Shanghai", "fc": [39.9042, 116.4074], "tc": [31.2304, 121.4737], "c": "#ff5a96"}, {"p": "Marshall", "f": "Shanghai", "t": "Hangzhou", "fc": [31.2304, 121.4737], "tc": [30.2741, 120.1551], "c": "#ff5a96"}, {"p": "Marshall", "f": "Hangzhou", "t": "Gwangju", "fc": [30.2741, 120.1551], "tc": [35.1595, 126.8526], "c": "#ff5a96"}, {"p": "Marshall", "f": "Gwangju", "t": "Busan", "fc": [35.1595, 126.8526], "tc": [35.1796, 129.0756], "c": "#ff5a96"}, {"p": "Marshall", "f": "Busan", "t": "Seoul", "fc": [35.1796, 129.0756], "tc": [37.5665, 126.978], "c": "#ff5a96"}, {"p": "Marshall", "f": "Seoul", "t": "Hong Kong", "fc": [37.5665, 126.978], "tc": [22.3193, 114.1694], "c": "#ff5a96"}, {"p": "Marshall", "f": "Hong Kong", "t": "Beijing", "fc": [22.3193, 114.1694], "tc": [39.9042, 116.4074], "c": "#ff5a96"}, {"p": "Xavier", "f": "Beijing", "t": "Shanghai", "fc": [39.9042, 116.4074], "tc": [31.2304, 121.4737], "c": "#7aff5a"}, {"p": "Xavier", "f": "Shanghai", "t": "Nanjing", "fc": [31.2304, 121.4737], "tc": [32.0603, 118.7969], "c": "#7aff5a"}, {"p": "Xavier", "f": "Nanjing", "t": "Hangzhou", "fc": [32.0603, 118.7969], "tc": [30.2741, 120.1551], "c": "#7aff5a"}, {"p": "Xavier", "f": "Hangzhou", "t": "Ningbo", "fc": [30.2741, 120.1551], "tc": [29.8683, 121.544], "c": "#7aff5a"}, {"p": "Xavier", "f": "Ningbo", "t": "Zhoushan", "fc": [29.8683, 121.544], "tc": [29.9857, 122.2038], "c": "#7aff5a"}, {"p": "Xavier", "f": "Zhoushan", "t": "Yuhuan", "fc": [29.9857, 122.2038], "tc": [28.1358, 121.2317], "c": "#7aff5a"}, {"p": "Xavier", "f": "Yuhuan", "t": "Lishui", "fc": [28.1358, 121.2317], "tc": [28.4672, 119.923], "c": "#7aff5a"}, {"p": "Xavier", "f": "Lishui", "t": "Weihai", "fc": [28.4672, 119.923], "tc": [37.513, 122.1201], "c": "#7aff5a"}, {"p": "Xavier", "f": "Weihai", "t": "Yantai", "fc": [37.513, 122.1201], "tc": [37.4638, 121.4479], "c": "#7aff5a"}, {"p": "Xavier", "f": "Yantai", "t": "Beijing", "fc": [37.4638, 121.4479], "tc": [39.9042, 116.4074], "c": "#7aff5a"}, {"p": "Daisy", "f": "Beijing", "t": "Chengdu", "fc": [39.9042, 116.4074], "tc": [30.5728, 104.0668], "c": "#5a78ff"}, {"p": "Daisy", "f": "Chengdu", "t": "Busan", "fc": [30.5728, 104.0668], "tc": [35.1796, 129.0756], "c": "#5a78ff"}, {"p": "Daisy", "f": "Busan", "t": "Gwangju", "fc": [35.1796, 129.0756], "tc": [35.1595, 126.8526], "c": "#5a78ff"}, {"p": "Daisy", "f": "Gwangju", "t": "Seoul", "fc": [35.1595, 126.8526], "tc": [37.5665, 126.978], "c": "#5a78ff"}, {"p": "Daisy", "f": "Seoul", "t": "Hokkaido", "fc": [37.5665, 126.978], "tc": [43.0646, 141.3468], "c": "#5a78ff"}, {"p": "Daisy", "f": "Hokkaido", "t": "Beijing", "fc": [43.0646, 141.3468], "tc": [39.9042, 116.4074], "c": "#5a78ff"}, {"p": "Shariyar", "f": "Beijing", "t": "Korla", "fc": [39.9042, 116.4074], "tc": [41.7597, 86.1469], "c": "#ffc85a"}, {"p": "Shariyar", "f": "Korla", "t": "Urumqi", "fc": [41.7597, 86.1469], "tc": [43.8256, 87.6168], "c": "#ffc85a"}, {"p": "Shariyar", "f": "Urumqi", "t": "Altay", "fc": [43.8256, 87.6168], "tc": [47.8683, 88.1167], "c": "#ffc85a"}, {"p": "Shariyar", "f": "Altay", "t": "Beijing", "fc": [47.8683, 88.1167], "tc": [39.9042, 116.4074], "c": "#ffc85a"}, {"p": "Peirong", "f": "Beijing", "t": "Seoul", "fc": [39.9042, 116.4074], "tc": [37.5665, 126.978], "c": "#5affe0"}, {"p": "Peirong", "f": "Seoul", "t": "Shanghai", "fc": [37.5665, 126.978], "tc": [31.2304, 121.4737], "c": "#5affe0"}, {"p": "Peirong", "f": "Shanghai", "t": "Hangzhou", "fc": [31.2304, 121.4737], "tc": [30.2741, 120.1551], "c": "#5affe0"}, {"p": "Peirong", "f": "Hangzhou", "t": "Beijing", "fc": [30.2741, 120.1551], "tc": [39.9042, 116.4074], "c": "#5affe0"}, {"p": "Zach", "f": "Beijing", "t": "Shenzhen", "fc": [39.9042, 116.4074], "tc": [22.5431, 114.0579], "c": "#ff7a5a"}, {"p": "Zach", "f": "Shenzhen", "t": "Wuhan", "fc": [22.5431, 114.0579], "tc": [30.5928, 114.3055], "c": "#ff7a5a"}, {"p": "Zach", "f": "Wuhan", "t": "Kunming", "fc": [30.5928, 114.3055], "tc": [24.8801, 102.8329], "c": "#ff7a5a"}, {"p": "Zach", "f": "Kunming", "t": "Harbin", "fc": [24.8801, 102.8329], "tc": [45.8038, 126.5349], "c": "#ff7a5a"}, {"p": "Zach", "f": "Harbin", "t": "Siem Reap", "fc": [45.8038, 126.5349], "tc": [13.3671, 103.8448], "c": "#ff7a5a"}, {"p": "Zach", "f": "Siem Reap", "t": "Bangkok", "fc": [13.3671, 103.8448], "tc": [13.7563, 100.5018], "c": "#ff7a5a"}, {"p": "Zach", "f": "Bangkok", "t": "Krabi", "fc": [13.7563, 100.5018], "tc": [8.0863, 98.9063], "c": "#ff7a5a"}, {"p": "Zach", "f": "Krabi", "t": "Beijing", "fc": [8.0863, 98.9063], "tc": [39.9042, 116.4074], "c": "#ff7a5a"}, {"p": "Salko", "f": "Beijing", "t": "Sarajevo", "fc": [39.9042, 116.4074], "tc": [43.8563, 18.4131], "c": "#5a96ff"}, {"p": "Salko", "f": "Sarajevo", "t": "Ljubljana", "fc": [43.8563, 18.4131], "tc": [46.0569, 14.5058], "c": "#5a96ff"}, {"p": "Salko", "f": "Ljubljana", "t": "Geneva", "fc": [46.0569, 14.5058], "tc": [46.2044, 6.1432], "c": "#5a96ff"}, {"p": "Salko", "f": "Geneva", "t": "Beijing", "fc": [46.2044, 6.1432], "tc": [39.9042, 116.4074], "c": "#5a96ff"}, {"p": "Amanda", "f": "Beijing", "t": "Miami", "fc": [39.9042, 116.4074], "tc": [25.7617, -80.1918], "c": "#ffe85a"}, {"p": "Amanda", "f": "Miami", "t": "Shenzhen", "fc": [25.7617, -80.1918], "tc": [22.5431, 114.0579], "c": "#ffe85a"}, {"p": "Amanda", "f": "Shenzhen", "t": "Hanoi", "fc": [22.5431, 114.0579], "tc": [21.0285, 105.8542], "c": "#ffe85a"}, {"p": "Amanda", "f": "Hanoi", "t": "Siem Reap", "fc": [21.0285, 105.8542], "tc": [13.3671, 103.8448], "c": "#ffe85a"}, {"p": "Amanda", "f": "Siem Reap", "t": "Bangkok", "fc": [13.3671, 103.8448], "tc": [13.7563, 100.5018], "c": "#ffe85a"}, {"p": "Amanda", "f": "Bangkok", "t": "Krabi", "fc": [13.7563, 100.5018], "tc": [8.0863, 98.9063], "c": "#ffe85a"}, {"p": "Amanda", "f": "Krabi", "t": "Luang Prabang", "fc": [8.0863, 98.9063], "tc": [19.8845, 102.1348], "c": "#ffe85a"}, {"p": "Amanda", "f": "Luang Prabang", "t": "Vang Vieng", "fc": [19.8845, 102.1348], "tc": [18.92, 102.4503], "c": "#ffe85a"}, {"p": "Amanda", "f": "Vang Vieng", "t": "Vientiane", "fc": [18.92, 102.4503], "tc": [17.9757, 102.6331], "c": "#ffe85a"}, {"p": "Amanda", "f": "Vientiane", "t": "Guangzhou", "fc": [17.9757, 102.6331], "tc": [23.1291, 113.2644], "c": "#ffe85a"}, {"p": "Amanda", "f": "Guangzhou", "t": "Beijing", "fc": [23.1291, 113.2644], "tc": [39.9042, 116.4074], "c": "#ffe85a"}, {"p": "Valentina", "f": "Beijing", "t": "Bangkok", "fc": [39.9042, 116.4074], "tc": [13.7563, 100.5018], "c": "#5affca"}, {"p": "Valentina", "f": "Bangkok", "t": "Siem Reap", "fc": [13.7563, 100.5018], "tc": [13.3671, 103.8448], "c": "#5affca"}, {"p": "Valentina", "f": "Siem Reap", "t": "Bali", "fc": [13.3671, 103.8448], "tc": [-8.3405, 115.092], "c": "#5affca"}, {"p": "Valentina", "f": "Bali", "t": "Singapore", "fc": [-8.3405, 115.092], "tc": [1.3521, 103.8198], "c": "#5affca"}, {"p": "Valentina", "f": "Singapore", "t": "New York", "fc": [1.3521, 103.8198], "tc": [40.7128, -74.006], "c": "#5affca"}, {"p": "Valentina", "f": "New York", "t": "Tokyo", "fc": [40.7128, -74.006], "tc": [35.6762, 139.6503], "c": "#5affca"}, {"p": "Valentina", "f": "Tokyo", "t": "Osaka", "fc": [35.6762, 139.6503], "tc": [34.6937, 135.5023], "c": "#5affca"}, {"p": "Valentina", "f": "Osaka", "t": "Kyoto", "fc": [34.6937, 135.5023], "tc": [35.0116, 135.7681], "c": "#5affca"}, {"p": "Valentina", "f": "Kyoto", "t": "Beijing", "fc": [35.0116, 135.7681], "tc": [39.9042, 116.4074], "c": "#5affca"}, {"p": "Valentin", "f": "Beijing", "t": "Abu Dhabi", "fc": [39.9042, 116.4074], "tc": [24.4539, 54.3773], "c": "#ff5abe"}, {"p": "Valentin", "f": "Abu Dhabi", "t": "Dubai", "fc": [24.4539, 54.3773], "tc": [25.2048, 55.2708], "c": "#ff5abe"}, {"p": "Valentin", "f": "Dubai", "t": "Chisinau", "fc": [25.2048, 55.2708], "tc": [47.0105, 28.8638], "c": "#ff5abe"}, {"p": "Valentin", "f": "Chisinau", "t": "Hanoi", "fc": [47.0105, 28.8638], "tc": [21.0285, 105.8542], "c": "#ff5abe"}, {"p": "Valentin", "f": "Hanoi", "t": "Da Nang", "fc": [21.0285, 105.8542], "tc": [16.0544, 108.2022], "c": "#ff5abe"}, {"p": "Valentin", "f": "Da Nang", "t": "Hoi An", "fc": [16.0544, 108.2022], "tc": [15.8801, 108.338], "c": "#ff5abe"}, {"p": "Valentin", "f": "Hoi An", "t": "Ho Chi Minh", "fc": [15.8801, 108.338], "tc": [10.8231, 106.6297], "c": "#ff5abe"}, {"p": "Valentin", "f": "Ho Chi Minh", "t": "Manila", "fc": [10.8231, 106.6297], "tc": [14.5995, 120.9842], "c": "#ff5abe"}, {"p": "Valentin", "f": "Manila", "t": "Puerto Princesa", "fc": [14.5995, 120.9842], "tc": [9.7392, 118.7353], "c": "#ff5abe"}, {"p": "Valentin", "f": "Puerto Princesa", "t": "El Nido", "fc": [9.7392, 118.7353], "tc": [11.1928, 119.4133], "c": "#ff5abe"}, {"p": "Valentin", "f": "El Nido", "t": "Beijing", "fc": [11.1928, 119.4133], "tc": [39.9042, 116.4074], "c": "#ff5abe"}, {"p": "Malaika", "f": "Beijing", "t": "Hanoi", "fc": [39.9042, 116.4074], "tc": [21.0285, 105.8542], "c": "#8aff5a"}, {"p": "Malaika", "f": "Hanoi", "t": "Sapa", "fc": [21.0285, 105.8542], "tc": [22.3364, 103.8438], "c": "#8aff5a"}, {"p": "Malaika", "f": "Sapa", "t": "Ho Chi Minh", "fc": [22.3364, 103.8438], "tc": [10.8231, 106.6297], "c": "#8aff5a"}, {"p": "Malaika", "f": "Ho Chi Minh", "t": "Bali", "fc": [10.8231, 106.6297], "tc": [-8.3405, 115.092], "c": "#8aff5a"}, {"p": "Malaika", "f": "Bali", "t": "Bangkok", "fc": [-8.3405, 115.092], "tc": [13.7563, 100.5018], "c": "#8aff5a"}, {"p": "Malaika", "f": "Bangkok", "t": "Krabi", "fc": [13.7563, 100.5018], "tc": [8.0863, 98.9063], "c": "#8aff5a"}, {"p": "Malaika", "f": "Krabi", "t": "Chiang Mai", "fc": [8.0863, 98.9063], "tc": [18.7883, 98.9853], "c": "#8aff5a"}, {"p": "Malaika", "f": "Chiang Mai", "t": "Hong Kong", "fc": [18.7883, 98.9853], "tc": [22.3193, 114.1694], "c": "#8aff5a"}, {"p": "Malaika", "f": "Hong Kong", "t": "Beijing", "fc": [22.3193, 114.1694], "tc": [39.9042, 116.4074], "c": "#8aff5a"}, {"p": "Eric", "f": "Beijing", "t": "Alacati", "fc": [39.9042, 116.4074], "tc": [38.2791, 26.3765], "c": "#5aaeff"}, {"p": "Eric", "f": "Alacati", "t": "Istanbul", "fc": [38.2791, 26.3765], "tc": [41.0082, 28.9784], "c": "#5aaeff"}, {"p": "Eric", "f": "Istanbul", "t": "Auckland", "fc": [41.0082, 28.9784], "tc": [-36.8485, 174.7633], "c": "#5aaeff"}, {"p": "Eric", "f": "Auckland", "t": "Rotorua", "fc": [-36.8485, 174.7633], "tc": [-38.1368, 176.2497], "c": "#5aaeff"}, {"p": "Eric", "f": "Rotorua", "t": "Hamilton", "fc": [-38.1368, 176.2497], "tc": [-37.787, 175.2793], "c": "#5aaeff"}, {"p": "Eric", "f": "Hamilton", "t": "Queenstown", "fc": [-37.787, 175.2793], "tc": [-45.0312, 168.6626], "c": "#5aaeff"}, {"p": "Eric", "f": "Queenstown", "t": "Christchurch", "fc": [-45.0312, 168.6626], "tc": [-43.5321, 172.6362], "c": "#5aaeff"}, {"p": "Eric", "f": "Christchurch", "t": "Beijing", "fc": [-43.5321, 172.6362], "tc": [39.9042, 116.4074], "c": "#5aaeff"}, {"p": "Eoin", "f": "Beijing", "t": "Wudangshan", "fc": [39.9042, 116.4074], "tc": [32.4015, 111.0046], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Wudangshan", "t": "Xian", "fc": [32.4015, 111.0046], "tc": [34.3416, 108.9398], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Xian", "t": "Wuhan", "fc": [34.3416, 108.9398], "tc": [30.5928, 114.3055], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Wuhan", "t": "Singapore", "fc": [30.5928, 114.3055], "tc": [1.3521, 103.8198], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Singapore", "t": "Bali", "fc": [1.3521, 103.8198], "tc": [-8.3405, 115.092], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Bali", "t": "Shenzhen", "fc": [-8.3405, 115.092], "tc": [22.5431, 114.0579], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Shenzhen", "t": "Hangzhou", "fc": [22.5431, 114.0579], "tc": [30.2741, 120.1551], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Hangzhou", "t": "Shanghai", "fc": [30.2741, 120.1551], "tc": [31.2304, 121.4737], "c": "#ffaa5a"}, {"p": "Eoin", "f": "Shanghai", "t": "Beijing", "fc": [31.2304, 121.4737], "tc": [39.9042, 116.4074], "c": "#ffaa5a"}, {"p": "Gareth", "f": "Beijing", "t": "Lhasa", "fc": [39.9042, 116.4074], "tc": [29.65, 91.1], "c": "#5afff0"}, {"p": "Gareth", "f": "Lhasa", "t": "Xining", "fc": [29.65, 91.1], "tc": [36.6171, 101.7782], "c": "#5afff0"}, {"p": "Gareth", "f": "Xining", "t": "Gansu", "fc": [36.6171, 101.7782], "tc": [36.0594, 103.8343], "c": "#5afff0"}, {"p": "Gareth", "f": "Gansu", "t": "Dalian", "fc": [36.0594, 103.8343], "tc": [38.914, 121.6147], "c": "#5afff0"}, {"p": "Gareth", "f": "Dalian", "t": "Dandong", "fc": [38.914, 121.6147], "tc": [40.1294, 124.395], "c": "#5afff0"}, {"p": "Gareth", "f": "Dandong", "t": "Kunming", "fc": [40.1294, 124.395], "tc": [24.8801, 102.8329], "c": "#5afff0"}, {"p": "Gareth", "f": "Kunming", "t": "Puer", "fc": [24.8801, 102.8329], "tc": [22.8255, 100.9664], "c": "#5afff0"}, {"p": "Gareth", "f": "Puer", "t": "Dali", "fc": [22.8255, 100.9664], "tc": [25.6065, 100.2676], "c": "#5afff0"}, {"p": "Gareth", "f": "Dali", "t": "Lijiang", "fc": [25.6065, 100.2676], "tc": [26.8721, 100.2299], "c": "#5afff0"}, {"p": "Gareth", "f": "Lijiang", "t": "Shangri-La", "fc": [26.8721, 100.2299], "tc": [27.8257, 99.7128], "c": "#5afff0"}, {"p": "Gareth", "f": "Shangri-La", "t": "Yanan", "fc": [27.8257, 99.7128], "tc": [36.5853, 109.4897], "c": "#5afff0"}, {"p": "Gareth", "f": "Yanan", "t": "Yinchuan", "fc": [36.5853, 109.4897], "tc": [38.4872, 106.2309], "c": "#5afff0"}, {"p": "Gareth", "f": "Yinchuan", "t": "Beijing", "fc": [38.4872, 106.2309], "tc": [39.9042, 116.4074], "c": "#5afff0"}, {"p": "Miranda", "f": "Beijing", "t": "Dallas", "fc": [39.9042, 116.4074], "tc": [32.7767, -96.797], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Dallas", "t": "Austin", "fc": [32.7767, -96.797], "tc": [30.2672, -97.7431], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Austin", "t": "Tokyo", "fc": [30.2672, -97.7431], "tc": [35.6762, 139.6503], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Tokyo", "t": "Seoul", "fc": [35.6762, 139.6503], "tc": [37.5665, 126.978], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Seoul", "t": "Macau", "fc": [37.5665, 126.978], "tc": [22.1987, 113.5439], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Macau", "t": "Zhuhai", "fc": [22.1987, 113.5439], "tc": [22.271, 113.5767], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Zhuhai", "t": "Guangzhou", "fc": [22.271, 113.5767], "tc": [23.1291, 113.2644], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Guangzhou", "t": "Yanan", "fc": [23.1291, 113.2644], "tc": [36.5853, 109.4897], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Yanan", "t": "Harbin", "fc": [36.5853, 109.4897], "tc": [45.8038, 126.5349], "c": "#ff5ad2"}, {"p": "Miranda", "f": "Harbin", "t": "Beijing", "fc": [45.8038, 126.5349], "tc": [39.9042, 116.4074], "c": "#ff5ad2"}, {"p": "Angela", "f": "Beijing", "t": "Shanghai", "fc": [39.9042, 116.4074], "tc": [31.2304, 121.4737], "c": "#9eff5a"}, {"p": "Angela", "f": "Shanghai", "t": "Suzhou", "fc": [31.2304, 121.4737], "tc": [31.299, 120.5853], "c": "#9eff5a"}, {"p": "Angela", "f": "Suzhou", "t": "Harbin", "fc": [31.299, 120.5853], "tc": [45.8038, 126.5349], "c": "#9eff5a"}, {"p": "Angela", "f": "Harbin", "t": "Hong Kong", "fc": [45.8038, 126.5349], "tc": [22.3193, 114.1694], "c": "#9eff5a"}, {"p": "Angela", "f": "Hong Kong", "t": "Macau", "fc": [22.3193, 114.1694], "tc": [22.1987, 113.5439], "c": "#9eff5a"}, {"p": "Angela", "f": "Macau", "t": "Sanya", "fc": [22.1987, 113.5439], "tc": [18.2479, 109.5146], "c": "#9eff5a"}, {"p": "Angela", "f": "Sanya", "t": "Haikou", "fc": [18.2479, 109.5146], "tc": [20.044, 110.1999], "c": "#9eff5a"}, {"p": "Angela", "f": "Haikou", "t": "Seoul", "fc": [20.044, 110.1999], "tc": [37.5665, 126.978], "c": "#9eff5a"}, {"p": "Angela", "f": "Seoul", "t": "Beijing", "fc": [37.5665, 126.978], "tc": [39.9042, 116.4074], "c": "#9eff5a"}, {"p": "Minjue", "f": "Beijing", "t": "Shanghai", "fc": [39.9042, 116.4074], "tc": [31.2304, 121.4737], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Shanghai", "t": "Hangzhou", "fc": [31.2304, 121.4737], "tc": [30.2741, 120.1551], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Hangzhou", "t": "Bengbu", "fc": [30.2741, 120.1551], "tc": [32.9169, 117.3574], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Bengbu", "t": "Long Island", "fc": [32.9169, 117.3574], "tc": [40.7891, -73.135], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Long Island", "t": "New York", "fc": [40.7891, -73.135], "tc": [40.7128, -74.006], "c": "#5ac4ff"}, {"p": "Minjue", "f": "New York", "t": "Boston", "fc": [40.7128, -74.006], "tc": [42.3601, -71.0589], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Boston", "t": "Columbus", "fc": [42.3601, -71.0589], "tc": [39.9612, -82.9988], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Columbus", "t": "Newark", "fc": [39.9612, -82.9988], "tc": [40.7357, -74.1724], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Newark", "t": "Harbin", "fc": [40.7357, -74.1724], "tc": [45.8038, 126.5349], "c": "#5ac4ff"}, {"p": "Minjue", "f": "Harbin", "t": "Beijing", "fc": [45.8038, 126.5349], "tc": [39.9042, 116.4074], "c": "#5ac4ff"}];
+const PM={"Francois": {"color": "#a0ff5a", "trips": 16, "route": ["Beijing", "Pingyao", "Harbin", "Kunming", "Dali", "Lijiang", "Shangri-La", "Nanjing", "Shanghai", "Seoul", "Busan", "Tokyo", "Hiroshima", "Osaka", "Kyoto", "Nagano", "Beijing"]}, "Vishwaa": {"color": "#ff5ae8", "trips": 13, "route": ["Beijing", "New Delhi", "Patiala", "Vrindavan", "Mathura", "Agra", "Hanoi", "Da Nang", "Hoi An", "Bangkok", "Luang Prabang", "Vientiane", "Vang Vieng", "Beijing"]}, "Cici": {"color": "#e85aff", "trips": 13, "route": ["Beijing", "Chengdu", "Chongqing", "Riyadh", "Dubai", "Kuala Lumpur", "Jakarta", "Shanghai", "Hoi An", "Luang Prabang", "Vang Vieng", "Vientiane", "Nagano", "Beijing"]}, "Gareth": {"color": "#5afff0", "trips": 13, "route": ["Beijing", "Lhasa", "Xining", "Gansu", "Dalian", "Dandong", "Kunming", "Puer", "Dali", "Lijiang", "Shangri-La", "Yanan", "Yinchuan", "Beijing"]}, "Amina": {"color": "#c8ff5a", "trips": 12, "route": ["Beijing", "Shenzhen", "Hong Kong", "Mumbai", "Goa", "Jaipur", "New Delhi", "Charlotte", "New York", "Los Angeles", "Tokyo", "Nagano", "Beijing"]}, "Woojin": {"color": "#b05aff", "trips": 11, "route": ["Beijing", "Chengdu", "Chongqing", "Riyadh", "Dubai", "New York", "San Francisco", "Vancouver", "Seoul", "Tokyo", "Hong Kong", "Beijing"]}, "Jessica": {"color": "#5affff", "trips": 11, "route": ["Beijing", "Hanoi", "Ninh Binh", "Da Nang", "Hoi An", "Khao Sok", "Phuket", "Singapore", "Chennai", "Kerala", "New Delhi", "Beijing"]}, "Valentin": {"color": "#ff5abe", "trips": 11, "route": ["Beijing", "Abu Dhabi", "Dubai", "Chisinau", "Hanoi", "Da Nang", "Hoi An", "Ho Chi Minh", "Manila", "Puerto Princesa", "El Nido", "Beijing"]}, "Uri": {"color": "#5a8fff", "trips": 10, "route": ["Beijing", "Hong Kong", "Chiang Mai", "Bangkok", "Koh Tao", "Hanoi", "Hoi An", "Krabi", "Ho Chi Minh", "Shanghai", "Beijing"]}, "Alex": {"color": "#ffb05a", "trips": 10, "route": ["Beijing", "Kuala Lumpur", "Bali", "Raja Ampat", "Jakarta", "Singapore", "Bandar Seri Begawan", "Luang Prabang", "Vang Vieng", "Vientiane", "Beijing"]}, "Xavier": {"color": "#7aff5a", "trips": 10, "route": ["Beijing", "Shanghai", "Nanjing", "Hangzhou", "Ningbo", "Zhoushan", "Yuhuan", "Lishui", "Weihai", "Yantai", "Beijing"]}, "Miranda": {"color": "#ff5ad2", "trips": 10, "route": ["Beijing", "Dallas", "Austin", "Tokyo", "Seoul", "Macau", "Zhuhai", "Guangzhou", "Yanan", "Harbin", "Beijing"]}, "Malaika": {"color": "#8aff5a", "trips": 9, "route": ["Beijing", "Hanoi", "Sapa", "Ho Chi Minh", "Bali", "Bangkok", "Krabi", "Chiang Mai", "Hong Kong", "Beijing"]}, "Eoin": {"color": "#ffaa5a", "trips": 9, "route": ["Beijing", "Wudangshan", "Xian", "Wuhan", "Singapore", "Bali", "Shenzhen", "Hangzhou", "Shanghai", "Beijing"]}, "Angela": {"color": "#9eff5a", "trips": 9, "route": ["Beijing", "Shanghai", "Suzhou", "Harbin", "Hong Kong", "Macau", "Sanya", "Haikou", "Seoul", "Beijing"]}, "Lydia": {"color": "#ffde5a", "trips": 8, "route": ["Beijing", "Dubai", "Abu Dhabi", "New Delhi", "Mumbai", "Singapore", "Kuala Lumpur", "Phuket", "Beijing"]}, "Zach": {"color": "#ff7a5a", "trips": 8, "route": ["Beijing", "Shenzhen", "Wuhan", "Kunming", "Harbin", "Siem Reap", "Bangkok", "Krabi", "Beijing"]}, "Eric": {"color": "#5aaeff", "trips": 8, "route": ["Beijing", "Alacati", "Istanbul", "Auckland", "Rotorua", "Hamilton", "Queenstown", "Christchurch", "Beijing"]}, "Thomas": {"color": "#ff5ab0", "trips": 7, "route": ["Beijing", "Luang Prabang", "Vientiane", "Chiang Mai", "Yubeng", "Kunming", "Bali", "Beijing"]}, "Marshall": {"color": "#ff5a96", "trips": 7, "route": ["Beijing", "Shanghai", "Hangzhou", "Gwangju", "Busan", "Seoul", "Hong Kong", "Beijing"]}, "Daisy": {"color": "#5a78ff", "trips": 6, "route": ["Beijing", "Chengdu", "Busan", "Gwangju", "Seoul", "Hokkaido", "Beijing"]}, "Ruqaiyah": {"color": "#5a5aff", "trips": 5, "route": ["Beijing", "Colombo", "Mirissa", "Ella", "Galle", "Beijing"]}, "Yutong": {"color": "#ffd45a", "trips": 5, "route": ["Beijing", "Barcelona", "Madrid", "Shanghai", "Nanchang", "Beijing"]}, "Percy": {"color": "#8c5aff", "trips": 5, "route": ["Beijing", "Nanjing", "Shenzhen", "Hong Kong", "Macau", "Beijing"]}, "Justin": {"color": "#5affd4", "trips": 4, "route": ["Beijing", "Macau", "Seoul", "Tokyo", "Beijing"]}, "Shariyar": {"color": "#ffc85a", "trips": 4, "route": ["Beijing", "Korla", "Urumqi", "Altay", "Beijing"]}, "Peirong": {"color": "#5affe0", "trips": 4, "route": ["Beijing", "Seoul", "Shanghai", "Hangzhou", "Beijing"]}, "Salko": {"color": "#5a96ff", "trips": 4, "route": ["Beijing", "Sarajevo", "Ljubljana", "Geneva", "Beijing"]}, "Jennelle": {"color": "#ff5a7a", "trips": 3, "route": ["Beijing", "Harbin", "Hainan", "Beijing"]}, "Addie": {"color": "#5affb0", "trips": 3, "route": ["Beijing", "Abu Dhabi", "Austin", "Beijing"]}, "Lucy": {"color": "#ff6e5a", "trips": 3, "route": ["Beijing", "Shanghai", "Shenzhen", "Beijing"]}, "Victor": {"color": "#5affbe", "trips": 3, "route": ["Beijing", "Chengdu", "Zhengzhou", "Beijing"]}, "RC": {"color": "#5affa0", "trips": 2, "route": ["Beijing", "Jinan", "Beijing"]}, "Sejal": {"color": "#ff9f5a", "trips": 12, "route": ["Beijing", "Seattle", "New York", "Durham", "Hanoi", "Hoi An", "Da Nang", "Ho Chi Minh", "Phnom Penh", "Siem Reap", "Luang Prabang", "Vientiane", "Beijing"]}, "Amanda": {"color": "#ffe85a", "trips": 11, "route": ["Beijing", "Miami", "Shenzhen", "Hanoi", "Siem Reap", "Bangkok", "Krabi", "Luang Prabang", "Vang Vieng", "Vientiane", "Guangzhou", "Beijing"]}, "Minjue": {"color": "#5ac4ff", "trips": 10, "route": ["Beijing", "Shanghai", "Hangzhou", "Bengbu", "Long Island", "New York", "Boston", "Columbus", "Newark", "Harbin", "Beijing"]}, "Jenna": {"color": "#ff8c5a", "trips": 9, "route": ["Beijing", "Seattle", "New York", "Jiangyin", "Wuxi", "Shanghai", "Bangkok", "Krabi", "Chiang Mai", "Beijing"]}, "Maria": {"color": "#5ab0ff", "trips": 9, "route": ["Beijing", "Abu Dhabi", "Geneva", "Lisbon", "New York", "Miami", "Lima", "Hong Kong", "Shenzhen", "Beijing"]}, "Valentina": {"color": "#5affca", "trips": 9, "route": ["Beijing", "Bangkok", "Siem Reap", "Bali", "Singapore", "New York", "Tokyo", "Osaka", "Kyoto", "Beijing"]}, "Jordana": {"color": "#5affe8", "trips": 7, "route": ["Beijing", "New York", "Hanoi", "Ninh Binh", "Halong Bay", "Seoul", "Tokyo", "Beijing"]}, "Felipe": {"color": "#e8ff5a", "trips": 3, "route": ["Beijing", "Washington DC", "Paris", "Beijing"]}};
+const CITY_LABELS={"Washington DC": {"lat": 38.9072, "lng": -77.0369, "en": "Washington DC", "native": "华盛顿特区"}, "Paris": {"lat": 48.8566, "lng": 2.3522, "en": "Paris", "native": "巴黎"}, "New York": {"lat": 40.7128, "lng": -74.006, "en": "New York", "native": "纽约"}, "Hanoi": {"lat": 21.0285, "lng": 105.8542, "en": "Hanoi", "native": "河内"}, "Ninh Binh": {"lat": 20.2506, "lng": 105.9745, "en": "Ninh Binh", "native": "宁平"}, "Halong Bay": {"lat": 20.9101, "lng": 107.1839, "en": "Hạ Long Bay", "native": "下龙湾"}, "Seoul": {"lat": 37.5665, "lng": 126.978, "en": "Seoul", "native": "서울"}, "Tokyo": {"lat": 35.6762, "lng": 139.6503, "en": "Tokyo", "native": "東京"}, "Beijing": {"lat": 39.9042, "lng": 116.4074, "en": "Beijing", "native": "北京"}, "Harbin": {"lat": 45.8038, "lng": 126.5349, "en": "Harbin", "native": "哈尔滨"}, "Hainan": {"lat": 19.5617, "lng": 109.9388, "en": "Hainan", "native": "海南"}, "Seattle": {"lat": 47.6062, "lng": -122.3321, "en": "Seattle", "native": "西雅图"}, "Durham": {"lat": 35.994, "lng": -78.8986, "en": "Durham", "native": "达勒姆"}, "Hoi An": {"lat": 15.8801, "lng": 108.338, "en": "Hội An", "native": "会安"}, "Da Nang": {"lat": 16.0544, "lng": 108.2022, "en": "Đà Nẵng", "native": "岘港"}, "Ho Chi Minh": {"lat": 10.8231, "lng": 106.6297, "en": "Ho Chi Minh", "native": "胡志明市"}, "Phnom Penh": {"lat": 11.5564, "lng": 104.9282, "en": "Phnom Penh", "native": "金边"}, "Siem Reap": {"lat": 13.3671, "lng": 103.8448, "en": "Siem Reap", "native": "暹粒"}, "Luang Prabang": {"lat": 19.8845, "lng": 102.1348, "en": "Luang Prabang", "native": "琅勃拉邦"}, "Vientiane": {"lat": 17.9757, "lng": 102.6331, "en": "Vientiane", "native": "万象"}, "Chengdu": {"lat": 30.5728, "lng": 104.0668, "en": "Chengdu", "native": "成都"}, "Chongqing": {"lat": 29.4316, "lng": 106.9123, "en": "Chongqing", "native": "重庆"}, "Riyadh": {"lat": 24.7136, "lng": 46.6753, "en": "Riyadh", "native": "利雅得"}, "Dubai": {"lat": 25.2048, "lng": 55.2708, "en": "Dubai", "native": "دبي"}, "San Francisco": {"lat": 37.7749, "lng": -122.4194, "en": "San Francisco", "native": "旧金山"}, "Vancouver": {"lat": 49.2827, "lng": -123.1207, "en": "Vancouver", "native": "温哥华"}, "Hong Kong": {"lat": 22.3193, "lng": 114.1694, "en": "Hong Kong", "native": "香港"}, "Chiang Mai": {"lat": 18.7883, "lng": 98.9853, "en": "Chiang Mai", "native": "清迈"}, "Bangkok": {"lat": 13.7563, "lng": 100.5018, "en": "Bangkok", "native": "กรุงเทพฯ"}, "Koh Tao": {"lat": 10.0956, "lng": 99.8399, "en": "Koh Tao", "native": "涛岛"}, "Krabi": {"lat": 8.0863, "lng": 98.9063, "en": "Krabi", "native": "甲米"}, "Shanghai": {"lat": 31.2304, "lng": 121.4737, "en": "Shanghai", "native": "上海"}, "New Delhi": {"lat": 28.6139, "lng": 77.209, "en": "New Delhi", "native": "新德里"}, "Patiala": {"lat": 30.3398, "lng": 76.3869, "en": "Patiala", "native": "帕蒂亚拉"}, "Vrindavan": {"lat": 27.5794, "lng": 77.6964, "en": "Vrindavan", "native": "温达文"}, "Mathura": {"lat": 27.4924, "lng": 77.6737, "en": "Mathura", "native": "马图拉"}, "Agra": {"lat": 27.1767, "lng": 78.0081, "en": "Agra", "native": "阿格拉"}, "Vang Vieng": {"lat": 18.92, "lng": 102.4503, "en": "Vang Vieng", "native": "万荣"}, "Abu Dhabi": {"lat": 24.4539, "lng": 54.3773, "en": "Abu Dhabi", "native": "أبوظبي"}, "Austin": {"lat": 30.2672, "lng": -97.7431, "en": "Austin", "native": "奥斯汀"}, "Mumbai": {"lat": 19.076, "lng": 72.8777, "en": "Mumbai", "native": "孟买"}, "Singapore": {"lat": 1.3521, "lng": 103.8198, "en": "Singapore", "native": "新加坡"}, "Kuala Lumpur": {"lat": 3.139, "lng": 101.6869, "en": "Kuala Lumpur", "native": "吉隆坡"}, "Phuket": {"lat": 7.8804, "lng": 98.3923, "en": "Phuket", "native": "普吉"}, "Pingyao": {"lat": 37.1895, "lng": 112.1761, "en": "Pingyao", "native": "平遥"}, "Kunming": {"lat": 24.8801, "lng": 102.8329, "en": "Kunming", "native": "昆明"}, "Dali": {"lat": 25.6065, "lng": 100.2676, "en": "Dali", "native": "大理"}, "Lijiang": {"lat": 26.8721, "lng": 100.2299, "en": "Lijiang", "native": "丽江"}, "Shangri-La": {"lat": 27.8257, "lng": 99.7128, "en": "Shangri-La", "native": "香格里拉"}, "Nanjing": {"lat": 32.0603, "lng": 118.7969, "en": "Nanjing", "native": "南京"}, "Busan": {"lat": 35.1796, "lng": 129.0756, "en": "Busan", "native": "부산"}, "Hiroshima": {"lat": 34.3853, "lng": 132.4553, "en": "Hiroshima", "native": "広島"}, "Osaka": {"lat": 34.6937, "lng": 135.5023, "en": "Osaka", "native": "大阪"}, "Kyoto": {"lat": 35.0116, "lng": 135.7681, "en": "Kyoto", "native": "京都"}, "Nagano": {"lat": 36.6513, "lng": 138.181, "en": "Nagano", "native": "長野"}, "Jiangyin": {"lat": 31.9178, "lng": 120.2841, "en": "Jiangyin", "native": "江阴"}, "Wuxi": {"lat": 31.5684, "lng": 120.2888, "en": "Wuxi", "native": "无锡"}, "Macau": {"lat": 22.1987, "lng": 113.5439, "en": "Macau", "native": "澳门"}, "Jakarta": {"lat": -6.2088, "lng": 106.8456, "en": "Jakarta", "native": "雅加达"}, "Geneva": {"lat": 46.2044, "lng": 6.1432, "en": "Geneva", "native": "日内瓦"}, "Lisbon": {"lat": 38.7223, "lng": -9.1393, "en": "Lisbon", "native": "里斯本"}, "Miami": {"lat": 25.7617, "lng": -80.1918, "en": "Miami", "native": "迈阿密"}, "Lima": {"lat": -12.0464, "lng": -77.0428, "en": "Lima", "native": "利马"}, "Shenzhen": {"lat": 22.5431, "lng": 114.0579, "en": "Shenzhen", "native": "深圳"}, "Bali": {"lat": -8.3405, "lng": 115.092, "en": "Bali", "native": "巴厘岛"}, "Raja Ampat": {"lat": -0.5866, "lng": 130.1018, "en": "Raja Ampat", "native": "拉贾安帕特"}, "Bandar Seri Begawan": {"lat": 4.9031, "lng": 114.9398, "en": "Bandar Seri Begawan", "native": "斯里巴加湾"}, "Khao Sok": {"lat": 8.9161, "lng": 98.5295, "en": "Khao Sok", "native": "考索"}, "Chennai": {"lat": 13.0827, "lng": 80.2707, "en": "Chennai", "native": "金奈"}, "Kerala": {"lat": 10.8505, "lng": 76.2711, "en": "Kerala", "native": "喀拉拉"}, "Yubeng": {"lat": 28.4167, "lng": 98.6833, "en": "Yubeng", "native": "雨崩"}, "Goa": {"lat": 15.2993, "lng": 74.124, "en": "Goa", "native": "果阿"}, "Jaipur": {"lat": 26.9124, "lng": 75.7873, "en": "Jaipur", "native": "斋浦尔"}, "Charlotte": {"lat": 35.2271, "lng": -80.8431, "en": "Charlotte", "native": "夏洛特"}, "Los Angeles": {"lat": 34.0522, "lng": -118.2437, "en": "Los Angeles", "native": "洛杉矶"}, "Colombo": {"lat": 6.9271, "lng": 79.8612, "en": "Colombo", "native": "科伦坡"}, "Mirissa": {"lat": 5.9483, "lng": 80.4716, "en": "Mirissa", "native": "米里萨"}, "Ella": {"lat": 6.8667, "lng": 81.0467, "en": "Ella", "native": "埃拉"}, "Galle": {"lat": 6.0535, "lng": 80.221, "en": "Galle", "native": "加勒"}, "Barcelona": {"lat": 41.3851, "lng": 2.1734, "en": "Barcelona", "native": "巴塞罗那"}, "Madrid": {"lat": 40.4168, "lng": -3.7038, "en": "Madrid", "native": "马德里"}, "Nanchang": {"lat": 28.682, "lng": 115.8579, "en": "Nanchang", "native": "南昌"}, "Zhengzhou": {"lat": 34.7466, "lng": 113.6254, "en": "Zhengzhou", "native": "郑州"}, "Hangzhou": {"lat": 30.2741, "lng": 120.1551, "en": "Hangzhou", "native": "杭州"}, "Gwangju": {"lat": 35.1595, "lng": 126.8526, "en": "Gwangju", "native": "광주"}, "Ningbo": {"lat": 29.8683, "lng": 121.544, "en": "Ningbo", "native": "宁波"}, "Zhoushan": {"lat": 29.9857, "lng": 122.2038, "en": "Zhoushan", "native": "舟山"}, "Yuhuan": {"lat": 28.1358, "lng": 121.2317, "en": "Yuhuan", "native": "玉环"}, "Lishui": {"lat": 28.4672, "lng": 119.923, "en": "Lishui", "native": "丽水"}, "Weihai": {"lat": 37.513, "lng": 122.1201, "en": "Weihai", "native": "威海"}, "Yantai": {"lat": 37.4638, "lng": 121.4479, "en": "Yantai", "native": "烟台"}, "Hokkaido": {"lat": 43.0646, "lng": 141.3468, "en": "Hokkaido", "native": "北海道"}, "Korla": {"lat": 41.7597, "lng": 86.1469, "en": "Korla", "native": "库尔勒"}, "Urumqi": {"lat": 43.8256, "lng": 87.6168, "en": "Urumqi", "native": "乌鲁木齐"}, "Altay": {"lat": 47.8683, "lng": 88.1167, "en": "Altay", "native": "阿勒泰"}, "Doha": {"lat": 25.2854, "lng": 51.531, "en": "Doha", "native": "多哈"}, "Sarajevo": {"lat": 43.8563, "lng": 18.4131, "en": "Sarajevo", "native": "萨拉热窝"}, "Ljubljana": {"lat": 46.0569, "lng": 14.5058, "en": "Ljubljana", "native": "卢布尔雅那"}, "Guangzhou": {"lat": 23.1291, "lng": 113.2644, "en": "Guangzhou", "native": "广州"}, "Chisinau": {"lat": 47.0105, "lng": 28.8638, "en": "Chișinău", "native": "基希讷乌"}, "Manila": {"lat": 14.5995, "lng": 120.9842, "en": "Manila", "native": "马尼拉"}, "Puerto Princesa": {"lat": 9.7392, "lng": 118.7353, "en": "Puerto Princesa", "native": "公主港"}, "El Nido": {"lat": 11.1928, "lng": 119.4133, "en": "El Nido", "native": "爱妮岛"}, "Sapa": {"lat": 22.3364, "lng": 103.8438, "en": "Sa Pa", "native": "沙坝"}, "Alacati": {"lat": 38.2791, "lng": 26.3765, "en": "Alaçatı", "native": "阿拉恰特"}, "Istanbul": {"lat": 41.0082, "lng": 28.9784, "en": "Istanbul", "native": "伊斯坦布尔"}, "Auckland": {"lat": -36.8485, "lng": 174.7633, "en": "Auckland", "native": "奥克兰"}, "Rotorua": {"lat": -38.1368, "lng": 176.2497, "en": "Rotorua", "native": "罗托鲁瓦"}, "Hamilton": {"lat": -37.787, "lng": 175.2793, "en": "Hamilton", "native": "汉密尔顿"}, "Queenstown": {"lat": -45.0312, "lng": 168.6626, "en": "Queenstown", "native": "皇后镇"}, "Christchurch": {"lat": -43.5321, "lng": 172.6362, "en": "Christchurch", "native": "基督城"}, "Wudangshan": {"lat": 32.4015, "lng": 111.0046, "en": "Wudang Shan", "native": "武当山"}, "Xian": {"lat": 34.3416, "lng": 108.9398, "en": "Xi'an", "native": "西安"}, "Wuhan": {"lat": 30.5928, "lng": 114.3055, "en": "Wuhan", "native": "武汉"}, "Lhasa": {"lat": 29.65, "lng": 91.1, "en": "Lhasa", "native": "拉萨"}, "Xining": {"lat": 36.6171, "lng": 101.7782, "en": "Xining", "native": "西宁"}, "Gansu": {"lat": 36.0594, "lng": 103.8343, "en": "Gansu", "native": "甘肃"}, "Dalian": {"lat": 38.914, "lng": 121.6147, "en": "Dalian", "native": "大连"}, "Dandong": {"lat": 40.1294, "lng": 124.395, "en": "Dandong", "native": "丹东"}, "Puer": {"lat": 22.8255, "lng": 100.9664, "en": "Pu'er", "native": "普洱"}, "Yanan": {"lat": 36.5853, "lng": 109.4897, "en": "Yan'an", "native": "延安"}, "Yinchuan": {"lat": 38.4872, "lng": 106.2309, "en": "Yinchuan", "native": "银川"}, "Dallas": {"lat": 32.7767, "lng": -96.797, "en": "Dallas", "native": "达拉斯"}, "Zhuhai": {"lat": 22.271, "lng": 113.5767, "en": "Zhuhai", "native": "珠海"}, "Suzhou": {"lat": 31.299, "lng": 120.5853, "en": "Suzhou", "native": "苏州"}, "Sanya": {"lat": 18.2479, "lng": 109.5146, "en": "Sanya", "native": "三亚"}, "Haikou": {"lat": 20.044, "lng": 110.1999, "en": "Haikou", "native": "海口"}, "Bengbu": {"lat": 32.9169, "lng": 117.3574, "en": "Bengbu", "native": "蚌埠"}, "Long Island": {"lat": 40.7891, "lng": -73.135, "en": "Long Island", "native": "长岛"}, "Boston": {"lat": 42.3601, "lng": -71.0589, "en": "Boston", "native": "波士顿"}, "Columbus": {"lat": 39.9612, "lng": -82.9988, "en": "Columbus", "native": "哥伦布"}, "Newark": {"lat": 40.7357, "lng": -74.1724, "en": "Newark", "native": "纽瓦克"}, "Jinan": {"lat": 36.6512, "lng": 117.1201, "en": "Jinan", "native": "济南"}};
+const INSIGHTS={"top_cities": [{"city": "Shanghai", "count": 24, "en": "Shanghai", "native": "上海"}, {"city": "Seoul", "count": 18, "en": "Seoul", "native": "서울"}, {"city": "New York", "count": 16, "en": "New York", "native": "纽约"}, {"city": "Hanoi", "count": 16, "en": "Hanoi", "native": "河内"}, {"city": "Hong Kong", "count": 16, "en": "Hong Kong", "native": "香港"}, {"city": "Tokyo", "count": 14, "en": "Tokyo", "native": "東京"}, {"city": "Bangkok", "count": 14, "en": "Bangkok", "native": "กรุงเทพฯ"}, {"city": "Shenzhen", "count": 14, "en": "Shenzhen", "native": "深圳"}, {"city": "Harbin", "count": 12, "en": "Harbin", "native": "哈尔滨"}, {"city": "Hoi An", "count": 12, "en": "Hội An", "native": "会安"}, {"city": "Luang Prabang", "count": 12, "en": "Luang Prabang", "native": "琅勃拉邦"}, {"city": "Vientiane", "count": 12, "en": "Vientiane", "native": "万象"}, {"city": "Krabi", "count": 10, "en": "Krabi", "native": "甲米"}, {"city": "Singapore", "count": 10, "en": "Singapore", "native": "新加坡"}, {"city": "Bali", "count": 10, "en": "Bali", "native": "巴厘岛"}], "top_routes": [{"from": "Beijing", "to": "Shanghai", "count": 5, "scholars": ["Lucy", "Marshall", "Xavier", "Angela", "Minjue"]}, {"from": "Beijing", "to": "Chengdu", "count": 4, "scholars": ["Woojin", "Cici", "Victor", "Daisy"]}, {"from": "Bangkok", "to": "Krabi", "count": 4, "scholars": ["Jenna", "Zach", "Amanda", "Malaika"]}, {"from": "Seoul", "to": "Tokyo", "count": 3, "scholars": ["Jordana", "Woojin", "Justin"]}, {"from": "Luang Prabang", "to": "Vientiane", "count": 3, "scholars": ["Sejal", "Vishwaa", "Thomas"]}, {"from": "Hong Kong", "to": "Beijing", "count": 3, "scholars": ["Woojin", "Marshall", "Malaika"]}, {"from": "Da Nang", "to": "Hoi An", "count": 3, "scholars": ["Vishwaa", "Jessica", "Valentin"]}, {"from": "Beijing", "to": "Abu Dhabi", "count": 3, "scholars": ["Addie", "Maria", "Valentin"]}, {"from": "Nagano", "to": "Beijing", "count": 3, "scholars": ["Francois", "Cici", "Amina"]}, {"from": "Luang Prabang", "to": "Vang Vieng", "count": 3, "scholars": ["Cici", "Alex", "Amanda"]}, {"from": "Vang Vieng", "to": "Vientiane", "count": 3, "scholars": ["Cici", "Alex", "Amanda"]}, {"from": "Shanghai", "to": "Hangzhou", "count": 3, "scholars": ["Marshall", "Peirong", "Minjue"]}, {"from": "Hanoi", "to": "Ninh Binh", "count": 2, "scholars": ["Jordana", "Jessica"]}, {"from": "Tokyo", "to": "Beijing", "count": 2, "scholars": ["Jordana", "Justin"]}, {"from": "Beijing", "to": "Seattle", "count": 2, "scholars": ["Sejal", "Jenna"]}, {"from": "Seattle", "to": "New York", "count": 2, "scholars": ["Sejal", "Jenna"]}, {"from": "Hanoi", "to": "Hoi An", "count": 2, "scholars": ["Sejal", "Uri"]}, {"from": "Vientiane", "to": "Beijing", "count": 2, "scholars": ["Sejal", "Alex"]}, {"from": "Chengdu", "to": "Chongqing", "count": 2, "scholars": ["Woojin", "Cici"]}, {"from": "Chongqing", "to": "Riyadh", "count": 2, "scholars": ["Woojin", "Cici"]}], "top_countries": [{"country": "China (non-Beijing)", "scholars": ["Amanda", "Amina", "Angela", "Cici", "Daisy", "Eoin", "Francois", "Gareth", "Jenna", "Jennelle", "Lucy", "Malaika", "Maria", "Marshall", "Minjue", "Miranda", "Peirong", "Percy", "RC", "Shariyar", "Thomas", "Uri", "Victor", "Woojin", "Xavier", "Yutong", "Zach"], "count": 27}, {"country": "USA", "scholars": ["Addie", "Amanda", "Amina", "Felipe", "Jenna", "Jordana", "Maria", "Minjue", "Miranda", "Sejal", "Valentina", "Woojin"], "count": 12}, {"country": "Thailand", "scholars": ["Amanda", "Jenna", "Jessica", "Lydia", "Malaika", "Thomas", "Uri", "Valentina", "Vishwaa", "Zach"], "count": 10}, {"country": "Japan", "scholars": ["Amina", "Cici", "Daisy", "Francois", "Jordana", "Justin", "Miranda", "Valentina", "Woojin"], "count": 9}, {"country": "South Korea", "scholars": ["Angela", "Daisy", "Francois", "Jordana", "Justin", "Marshall", "Miranda", "Peirong", "Woojin"], "count": 9}, {"country": "Vietnam", "scholars": ["Amanda", "Cici", "Jessica", "Jordana", "Malaika", "Sejal", "Uri", "Valentin", "Vishwaa"], "count": 9}, {"country": "Laos", "scholars": ["Alex", "Amanda", "Cici", "Sejal", "Thomas", "Vishwaa"], "count": 6}, {"country": "UAE", "scholars": ["Addie", "Cici", "Lydia", "Maria", "Valentin", "Woojin"], "count": 6}, {"country": "Indonesia", "scholars": ["Alex", "Cici", "Eoin", "Malaika", "Thomas", "Valentina"], "count": 6}, {"country": "Singapore", "scholars": ["Alex", "Eoin", "Jessica", "Lydia", "Valentina"], "count": 5}, {"country": "Cambodia", "scholars": ["Amanda", "Sejal", "Valentina", "Zach"], "count": 4}, {"country": "India", "scholars": ["Amina", "Jessica", "Lydia", "Vishwaa"], "count": 4}], "top_scholars": [{"name": "Francois", "cities": 15}, {"name": "Vishwaa", "cities": 12}, {"name": "Cici", "cities": 12}, {"name": "Gareth", "cities": 12}, {"name": "Sejal", "cities": 11}, {"name": "Amina", "cities": 11}], "furthest": [{"city": "Lima", "km": 16648, "en": "Lima"}, {"city": "Miami", "km": 12513, "en": "Miami"}, {"city": "Charlotte", "km": 11476, "en": "Charlotte"}, {"city": "Austin", "km": 11453, "en": "Austin"}, {"city": "Durham", "km": 11431, "en": "Durham"}, {"city": "Dallas", "km": 11241, "en": "Dallas"}, {"city": "Washington DC", "km": 11146, "en": "Washington DC"}, {"city": "Long Island", "km": 10991, "en": "Long Island"}], "total_scholars": 41, "total_legs": 326, "total_cities": 132, "total_countries": 27};
+
+// ── MAP ───────────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [28, 105], zoom: 3,
+  minZoom: 2, maxZoom: 14,
+  worldCopyJump: false,
+  zoomControl: true,
+  // Restrict to single world copy
+  maxBounds: [[-85, -180], [85, 180]],
+  maxBoundsViscosity: 1.0
+});
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  noWrap: true,
+  bounds: [[-90, -180], [90, 180]]
+}).addTo(map);
+
+// ── GREAT CIRCLE ─────────────────────────────────────────────────────────────
+// Returns array of segments, each segment is array of [lat,lng] points.
+// All coordinates are normalized to [-180,180]. Splits at antimeridian.
+// Near-antipodal routes (lng diff ~180°) use a bezier to avoid polar paths.
+function gcSegments(la1, lo1, la2, lo2) {
+  // Normalize destination longitude to be within 180° of origin
+  let dlo = lo2 - lo1;
+  while (dlo > 180) dlo -= 360;
+  while (dlo < -180) dlo += 360;
+  const lo2n = lo1 + dlo;
+
+  const R = Math.PI / 180;
+  const p1 = la1*R, l1 = lo1*R, p2r = la2*R, l2 = lo2n*R;
+  const dlat = p2r - p1, dlng = l2 - l1;
+  const sinD2 = Math.sin(dlat/2), sinG2 = Math.sin(dlng/2);
+  const a = sinD2*sinD2 + Math.cos(p1)*Math.cos(p2r)*sinG2*sinG2;
+  const d = 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  if (d < 0.005) return [[[la1,lo1],[la2,lo2]]];
+
+  const N = Math.max(100, Math.round(d * 55));
+  let pts;
+
+  if (Math.abs(Math.abs(dlo) - 180) < 22) {
+    // Near-antipodal: use quadratic bezier through a midpoint over Europe/Eurasia
+    // to avoid ugly polar paths on Mercator
+    const midLng1 = lo1 + dlo/2;
+    const altDlo = dlo > 0 ? dlo - 360 : dlo + 360;
+    const midLng2 = lo1 + altDlo/2;
+    // Normalize both candidates to [-180,180] and pick the one closer to 0°
+    const n1 = ((midLng1 % 360) + 540) % 360 - 180;
+    const n2 = ((midLng2 % 360) + 540) % 360 - 180;
+    const useDlo = Math.abs(n1) <= Math.abs(n2) ? dlo : altDlo;
+    const lo2use = lo1 + useDlo;
+    const midLng = lo1 + useDlo/2;
+    const midLat = (la1+la2)/2 + Math.min(25, Math.max(10, Math.abs((la1+la2)/2)));
+    pts = [];
+    for (let i=0; i<=N; i++) {
+      const t = i/N;
+      pts.push([(1-t)*(1-t)*la1 + 2*(1-t)*t*midLat + t*t*la2,
+                (1-t)*(1-t)*lo1 + 2*(1-t)*t*midLng + t*t*lo2use]);
+    }
+  } else {
+    // Standard great circle using Vincenty bearing interpolation
+    const bearing = Math.atan2(
+      Math.sin(dlng)*Math.cos(p2r),
+      Math.cos(p1)*Math.sin(p2r) - Math.sin(p1)*Math.cos(p2r)*Math.cos(dlng)
+    );
+    pts = [[la1, lo1]];
+    for (let i=1; i<=N; i++) {
+      const dist = (i/N) * d;
+      const ph = Math.asin(Math.sin(p1)*Math.cos(dist) + Math.cos(p1)*Math.sin(dist)*Math.cos(bearing));
+      const lm = l1 + Math.atan2(Math.sin(bearing)*Math.sin(dist)*Math.cos(p1), Math.cos(dist)-Math.sin(p1)*Math.sin(ph));
+      pts.push([ph/R, lm/R]);
+    }
+  }
+
+  // Unwrap longitudes for point-to-point continuity
+  for (let i=1; i<pts.length; i++) {
+    while (pts[i][1] - pts[i-1][1] > 180) pts[i][1] -= 360;
+    while (pts[i][1] - pts[i-1][1] < -180) pts[i][1] += 360;
+  }
+
+  // Split at antimeridian crossings (where unwrapped diff > 180)
+  const segs = []; let cur = [pts[0]];
+  for (let i=1; i<pts.length; i++) {
+    if (Math.abs(pts[i][1] - cur[cur.length-1][1]) > 180) {
+      segs.push(cur); cur = [pts[i]];
+    } else cur.push(pts[i]);
+  }
+  segs.push(cur);
+
+  // Normalize each segment to [-180,180] independently
+  segs.forEach(seg => seg.forEach(p => {
+    while (p[1] > 180) p[1] -= 360;
+    while (p[1] < -180) p[1] += 360;
+  }));
+
+  return segs;
+}
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let active = null;
+let bgLayers = [], fgLayers = [], labelLayers = [];
+let animTimer = null;
+let sbOpen = true, rsbOpen = false;
+// Track whether we've done the initial full-view fit for the current active scholar
+let didInitialFit = false;
+
+// ── BG RENDER ─────────────────────────────────────────────────────────────────
+function renderBG() {
+  bgLayers.forEach(l => map.removeLayer(l));
+  bgLayers = [];
+  TRIPS.forEach(d => {
+    const segs = gcSegments(d.fc[0],d.fc[1],d.tc[0],d.tc[1]);
+    segs.forEach(pts => {
+      bgLayers.push(L.polyline(pts, {color:d.c, weight:5, opacity:0.07, smoothFactor:1}).addTo(map));
+      bgLayers.push(L.polyline(pts, {color:d.c, weight:1.2, opacity:0.3, smoothFactor:1}).addTo(map));
+    });
+  });
+  const cv = {};
+  TRIPS.forEach(d => { [d.f, d.t].forEach(c => { cv[c] = (cv[c]||0)+1; }); });
+  Object.entries(cv).forEach(([city, n]) => {
+    const cl = CITY_LABELS[city]; if(!cl) return;
+    const r = Math.min(2.5 + n*0.3, 6);
+    const sz = r*2;
+    const ico = L.divIcon({
+      html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:rgba(200,240,255,0.35);box-shadow:0 0 ${sz}px rgba(200,240,255,0.15)"></div>`,
+      iconSize:[sz,sz], iconAnchor:[r,r], className:''
+    });
+    bgLayers.push(L.marker([cl.lat,cl.lng],{icon:ico,interactive:false}).addTo(map));
+  });
+}
+
+// ── ANIMATE ───────────────────────────────────────────────────────────────────
+function animatePerson(name, fitBounds) {
+  fgLayers.forEach(l => map.removeLayer(l)); fgLayers = [];
+  labelLayers.forEach(l => map.removeLayer(l)); labelLayers = [];
+  if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+
+  const meta = PM[name]; if (!meta) return;
+  const color = meta.color;
+  const routeCities = meta.route;
+
+  bgLayers.forEach(l => {
+    try { l.setStyle && l.setStyle({opacity: l.options.weight > 3 ? 0.025 : 0.07}); } catch(e) {}
+  });
+
+  const personTrips = [];
+  for (let i=0; i<routeCities.length-1; i++) {
+    const trip = TRIPS.find(d => d.p===name && d.f===routeCities[i] && d.t===routeCities[i+1]);
+    if (trip) personTrips.push(trip);
+  }
+  if (!personTrips.length) return;
+
+  if (fitBounds) {
+    // Collect all route coordinates for bounding
+    const allCoords = personTrips.flatMap(d => [d.fc, d.tc]);
+    map.fitBounds(allCoords, {padding:[60,60], maxZoom:6, animate:true});
+  }
+
+  const progbar = document.getElementById('progbar');
+  const progfill = document.getElementById('progfill');
+  progbar.classList.add('on');
+  progfill.style.width = '0%';
+
+  showCityLabel(routeCities[0], color);
+  addActiveDot(personTrips[0].fc, color, true);
+
+  let segIdx = 0;
+  const SEG_DURATION = 600;
+
+  function animateSegment() {
+    if (segIdx >= personTrips.length) {
+      progfill.style.width = '100%';
+      setTimeout(() => progbar.classList.remove('on'), 800);
+      return;
+    }
+    const d = personTrips[segIdx];
+    const segs = gcSegments(d.fc[0],d.fc[1],d.tc[0],d.tc[1]);
+    const allPts = segs.flat();
+    progfill.style.width = ((segIdx+1) / personTrips.length * 100) + '%';
+
+    const glows = segs.map(() => L.polyline([], {color, weight:10, opacity:0.15, smoothFactor:1}).addTo(map));
+    const lines = segs.map(() => L.polyline([], {color, weight:2.2, opacity:0.9, smoothFactor:1}).addTo(map));
+    fgLayers.push(...glows, ...lines);
+
+    const segPtCounts = segs.map(s => s.length);
+    const stepMs = SEG_DURATION / allPts.length;
+    let totalIdx = 0;
+
+    function step() {
+      if (totalIdx >= allPts.length) {
+        showCityLabel(d.t, color);
+        addActiveDot(d.tc, color, false);
+        segIdx++;
+        animTimer = setTimeout(animateSegment, 80);
+        return;
+      }
+      let rem = totalIdx;
+      for (let si=0; si<segs.length; si++) {
+        if (rem < segPtCounts[si]) {
+          glows[si].setLatLngs(segs[si].slice(0, rem+1));
+          lines[si].setLatLngs(segs[si].slice(0, rem+1));
+          break;
+        }
+        glows[si].setLatLngs(segs[si]);
+        lines[si].setLatLngs(segs[si]);
+        rem -= segPtCounts[si];
+      }
+      totalIdx++;
+      animTimer = setTimeout(step, stepMs);
+    }
+    step();
+  }
+  animateSegment();
+
+  document.getElementById('corner').innerHTML =
+    `<b>${name}</b><br>${meta.trips} legs · ${routeCities.length} cities<br>` +
+    `<span style="color:var(--mut2);font-size:.5rem">${routeCities.join(' → ')}</span>`;
+}
+
+function showCityLabel(cityKey, color) {
+  const cl = CITY_LABELS[cityKey]; if (!cl) return;
+  const div = document.createElement('div');
+  div.className = 'city-lbl highlight';
+  div.innerHTML = `<span class="en">${cl.en}</span><span class="native">${cl.native}</span>`;
+  const ico = L.divIcon({html: div.outerHTML, iconSize:[1,1], iconAnchor:[0,-12], className:''});
+  labelLayers.push(L.marker([cl.lat,cl.lng],{icon:ico,interactive:false}).addTo(map));
+  const sz = 8;
+  const dotIco = L.divIcon({
+    html:`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};box-shadow:0 0 10px ${color}88;border:1.5px solid rgba(255,255,255,.4)"></div>`,
+    iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],className:''
+  });
+  labelLayers.push(L.marker([cl.lat,cl.lng],{icon:dotIco,interactive:false}).addTo(map));
+}
+
+function addActiveDot(coord, color, isStart) {
+  const size = isStart ? 10 : 8;
+  const ico = L.divIcon({
+    html:`<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};box-shadow:0 0 12px ${color};border:2px solid rgba(255,255,255,.5)"></div>`,
+    iconSize:[size,size],iconAnchor:[size/2,size/2],className:''
+  });
+  fgLayers.push(L.marker(coord,{icon:ico,interactive:false}).addTo(map));
+}
+
+// ── SCHOLAR LIST ──────────────────────────────────────────────────────────────
+function buildList() {
+  const q = (document.getElementById('srch').value||'').toLowerCase();
+  document.getElementById('pl').innerHTML = Object.entries(PM)
+    .filter(([n]) => n.toLowerCase().includes(q))
+    .map(([n,m]) =>
+      `<div class="pi ${active===n?'on':active?'dim':''}" onclick="hi('${n}')">` +
+      `<div class="pdot" style="background:${m.color}"></div>` +
+      `<div class="pname">${n}</div>` +
+      `<div class="pct">${m.trips} leg${m.trips>1?'s':''}</div></div>`
+    ).join('');
+}
+
+function hi(name) {
+  if (active === name) {
+    // Same scholar clicked again: re-animate without re-fitting (stays at current zoom)
+    animatePerson(name, false);
+    return;
+  }
+  // New scholar: set active, do full-journey fit on first play
+  active = name;
+  didInitialFit = true;
+  buildList();
+  document.getElementById('rbtn').classList.add('on');
+  animatePerson(name, true);  // fit to full journey
+}
+
+function reset() {
+  if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+  active = null;
+  didInitialFit = false;
+  fgLayers.forEach(l => map.removeLayer(l)); fgLayers = [];
+  labelLayers.forEach(l => map.removeLayer(l)); labelLayers = [];
+  bgLayers.forEach(l => {
+    try { l.setStyle && l.setStyle({opacity: l.options.weight > 3 ? 0.07 : 0.3}); } catch(e) {}
+  });
+  document.getElementById('rbtn').classList.remove('on');
+  document.getElementById('progbar').classList.remove('on');
+  document.getElementById('corner').innerHTML =
+    '<b>C9 Schwarzman Scholars</b><br>Winter Break 2024/25<br>Click a scholar to animate their route';
+  buildList();
+  map.setView([28, 105], 3);
+}
+
+function togSB() {
+  sbOpen = !sbOpen;
+  document.getElementById('sb').classList.toggle('off', !sbOpen);
+  const b = document.getElementById('tog');
+  b.textContent = sbOpen ? '◀' : '▶';
+  b.classList.toggle('c', !sbOpen);
+  b.style.left = sbOpen ? '250px' : '0';
+  setTimeout(() => map.invalidateSize(), 210);
+}
+
+function togInsights() {
+  rsbOpen = !rsbOpen;
+  document.getElementById('rsb').classList.toggle('open', rsbOpen);
+  document.getElementById('ins-btn').classList.toggle('on', rsbOpen);
+  setTimeout(() => map.invalidateSize(), 230);
+  if (rsbOpen) renderInsights();
+}
+
+// ── INSIGHTS ──────────────────────────────────────────────────────────────────
+function renderInsights() {
+  const el = document.getElementById('rsbcontent');
+  const I = INSIGHTS;
+  const maxCity = I.top_cities[0]?.count || 1;
+  el.innerHTML = `
+    <div class="ins-block">
+      <div class="ins-label">Overview</div>
+      <div class="ins-grid">
+        <div class="ins-card"><b>${I.total_scholars}</b><small>Scholars</small></div>
+        <div class="ins-card"><b>${I.total_legs}</b><small>Flight Legs</small></div>
+        <div class="ins-card"><b>${I.total_cities}</b><small>Cities</small></div>
+        <div class="ins-card"><b>${I.total_countries}</b><small>Countries</small></div>
+      </div>
+    </div>
+    <div class="ins-divider"></div>
+    <div class="ins-block">
+      <div class="ins-label">Most Visited Cities (excl. Beijing)</div>
+      ${I.top_cities.slice(0,10).map((c,i) => `
+        <div class="ins-row">
+          <div class="ins-rank">${i+1}</div>
+          <div class="ins-city">
+            <div class="ins-city-en">${c.en}</div>
+            <div class="ins-city-native">${c.native}</div>
+          </div>
+          <div class="ins-bar-wrap"><div class="ins-bar" style="width:${Math.round(c.count/maxCity*58)}px"></div></div>
+          <div class="ins-count">${c.count}</div>
+        </div>`).join('')}
+    </div>
+    <div class="ins-divider"></div>
+    <div class="ins-block">
+      <div class="ins-label">Routes Shared by Multiple Scholars</div>
+      ${I.top_routes.slice(0,8).map((r,i) => `
+        <div class="ins-row">
+          <div class="ins-rank">${i+1}</div>
+          <div class="ins-city" style="flex:1">
+            <div class="ins-route">${r.from} → ${r.to}</div>
+            <div class="ins-scholars">${r.scholars.join(', ')}</div>
+          </div>
+          <div class="ins-count">${r.count}</div>
+        </div>`).join('')}
+    </div>
+    <div class="ins-divider"></div>
+    <div class="ins-block">
+      <div class="ins-label">Countries by Number of Scholars</div>
+      ${I.top_countries.slice(0,10).map((c,i) => `
+        <div class="ins-row">
+          <div class="ins-rank">${i+1}</div>
+          <div class="ins-city">
+            <div class="ins-city-en">${c.country}</div>
+            <div class="ins-city-native" style="font-size:.5rem">${c.scholars.slice(0,4).join(', ')}${c.scholars.length>4?' +'+(c.scholars.length-4)+' more':''}</div>
+          </div>
+          <div class="ins-bar-wrap"><div class="ins-bar" style="width:${Math.round(c.count/I.top_countries[0].count*58)}px"></div></div>
+          <div class="ins-count">${c.count}</div>
+        </div>`).join('')}
+    </div>
+    <div class="ins-divider"></div>
+    <div class="ins-block">
+      <div class="ins-label">Most Destinations</div>
+      ${I.top_scholars.map((s,i) => `
+        <div class="ins-row">
+          <div class="ins-rank">${i+1}</div>
+          <div class="ins-city"><div class="ins-city-en">${s.name}</div></div>
+          <div class="ins-count" style="width:50px;font-size:.5rem">${s.cities} cities</div>
+        </div>`).join('')}
+    </div>
+    <div class="ins-divider"></div>
+    <div class="ins-block">
+      <div class="ins-label">Furthest from Beijing</div>
+      ${I.furthest.slice(0,5).map((f,i) => `
+        <div class="ins-row">
+          <div class="ins-rank">${i+1}</div>
+          <div class="ins-city"><div class="ins-city-en">${f.en}</div></div>
+          <div class="ins-count" style="width:55px;font-size:.5rem">${f.km.toLocaleString()} km</div>
+        </div>`).join('')}
+    </div>
+  `;
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+buildList();
+renderBG();
+</script>
+</body>
+</html>
